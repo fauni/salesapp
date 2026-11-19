@@ -25,6 +25,20 @@ class CartState extends Equatable {
   /// unset, so this can be 0 even with items in the cart.
   double get total => lines.fold(0, (sum, l) => sum + l.subtotal);
 
+  /// Line subtotals summed per currency (display only). Lines can carry
+  /// different currencies (each keeps its price list's), and adding them up
+  /// as one number would be wrong — SAP converts them into the document
+  /// currency on create. Key null = line without a known currency.
+  Map<String?, double> get totalsByCurrency {
+    final totals = <String?, double>{};
+    for (final l in lines) {
+      final code = l.currency?.trim();
+      final key = code == null || code.isEmpty ? null : code;
+      totals[key] = (totals[key] ?? 0) + l.subtotal;
+    }
+    return totals;
+  }
+
   /// Sum of the liters entered on lines sold by liters (display only — not
   /// sent to SAP). Regular lines contribute nothing; 0 means "no liter lines".
   double get totalLiters =>

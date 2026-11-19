@@ -8,6 +8,7 @@ import '../widgets/app_scaffold.dart';
 import '../widgets/app_version_label.dart';
 import '../widgets/initials_avatar.dart';
 import '../widgets/section_card.dart';
+import 'change_password_dialog.dart';
 
 /// Drawer section "Perfil": current user info + logout.
 class ProfileScreen extends StatelessWidget {
@@ -59,6 +60,26 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final changed = await showChangePasswordDialog(
+                context,
+                repository: context.read<AuthBloc>().repository,
+              );
+              if (changed == true && context.mounted) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(const SnackBar(
+                      content: Text('Contraseña actualizada')));
+              }
+            },
+            icon: const Icon(Icons.password_rounded),
+            label: const Text('Cambiar contraseña'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: () =>
                 context.read<AuthBloc>().add(const AuthLogoutRequested()),

@@ -77,5 +77,37 @@ namespace SalesApp.Api.Controllers
                 Roles = roles
             });
         }
+
+        // Self-service password change for the caller only (the user id comes
+        // from the JWT, never from the body). Requires the current password so
+        // an unlocked phone with an open session can't be used to take over
+        // the account. A wrong current password is 400, not 401 — the app
+        // treats 401 as "session expired".
+        [Authorize]
+        [HttpPost("change-password")]
+        public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(userId, out var id))
+                return Unauthorized(new { message = "Invalid token" });
+
+            if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
+                return BadRequest(new { message = "Password must be at least 6 characters." });
+
+            var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.IsActive);
+            if (user == null)
+                return Unauthorized(new { message = "User is no longer active" });
+
+            if (!PasswordHasher.Verify(request.CurrentPassword, user.PasswordHash))
+                return BadRequest(new { message = "Current password is incorrect." });
+
+            if (request.NewPassword == request.CurrentPassword)
+                return BadRequest(new { message = "The new password must be different from the current one." });
+
+            user.PasswordHash = PasswordHasher.Hash(request.NewPassword);
+            await _db.SaveChangesAsync();
+
+            return Ok(new { message = "Password updated." });
+        }
     }
 }

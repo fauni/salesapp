@@ -11,6 +11,15 @@ String formatMoney(num value) => _money.format(value);
 /// Display label for a SAP currency code ("BS" -> "Bs.", others as-is).
 String currencyLabel(String code) => code == 'BS' ? 'Bs.' : code;
 
+/// Amount with its currency label in front ("Bs. 1,250.00"); just the
+/// number when the currency is unknown.
+String formatMoneyIn(num value, String? currency) {
+  final code = currency?.trim() ?? '';
+  return code.isEmpty
+      ? formatMoney(value)
+      : '${currencyLabel(code)} ${formatMoney(value)}';
+}
+
 /// Quantities: trims trailing zeros (12 not 12.000, 1.5 stays 1.5).
 String formatQty(num value) => _qty.format(value);
 

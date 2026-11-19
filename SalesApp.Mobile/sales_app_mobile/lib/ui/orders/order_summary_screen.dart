@@ -71,6 +71,10 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   // Optional SAP "Sucursal" (distribution rule) tagged on the order.
   Branch? _branch;
 
+  // The "Sucursal" field is hidden from the form (client request 2026-11-09)
+  // but kept in code — set to true to show it again.
+  static const _showBranchField = false;
+
   // Codes read from widget.sourceOrder's lines while their display names are
   // being resolved from the catalogs (see _resolveSourceProjectName/Branch).
   String? _sourceProjectCode;
@@ -485,26 +489,28 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: _pickBranch,
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Sucursal (opcional)',
-                    prefixIcon: Icon(Icons.store_mall_directory_outlined),
-                    suffixIcon: Icon(Icons.chevron_right_rounded),
-                  ),
-                  child: Text(
-                    _branch != null
-                        ? '${_branch!.name} (${_branch!.code})'
-                        : 'Seleccionar sucursal',
-                    style: TextStyle(
-                        color: _branch != null
-                            ? AppColors.text1
-                            : AppColors.text3),
+              if (_showBranchField) ...[
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: _pickBranch,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Sucursal (opcional)',
+                      prefixIcon: Icon(Icons.store_mall_directory_outlined),
+                      suffixIcon: Icon(Icons.chevron_right_rounded),
+                    ),
+                    child: Text(
+                      _branch != null
+                          ? '${_branch!.name} (${_branch!.code})'
+                          : 'Seleccionar sucursal',
+                      style: TextStyle(
+                          color: _branch != null
+                              ? AppColors.text1
+                              : AppColors.text3),
+                    ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 12),
               InkWell(
                 onTap: _pickDueDate,
@@ -553,9 +559,13 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                 maxLines: 4,
                 decoration: const InputDecoration(
                   labelText: 'Comentarios (opcional)',
-                  hintText: 'Notas para este pedido…',
+                  hintText:
+                      'Ej.: JUAN PEREZ LEON, placa 5689GFD, 17:00 Hras',
                   prefixIcon: Icon(Icons.notes_rounded),
                   alignLabelWithHint: true,
+                  // Label always on top so the example hint shows without
+                  // focusing the field.
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                 ),
               ),
             ],
@@ -646,9 +656,15 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                           valueSize: 18,
                         ),
                       const Spacer(),
+                      // One amount per currency when lines mix currencies
+                      // ("USD 100.00 + Bs. 350.00"); SAP converts on create.
                       _footerFigure(
                         'TOTAL',
-                        formatMoney(cart.total),
+                        cart.lines.isEmpty
+                            ? formatMoney(0)
+                            : cart.totalsByCurrency.entries
+                                .map((e) => formatMoneyIn(e.value, e.key))
+                                .join(' + '),
                         valueSize: 22,
                         alignEnd: true,
                       ),
@@ -681,6 +697,19 @@ class _LineRow extends StatelessWidget {
     final liters = line.quantityInLiters != null
         ? ' (${formatQty(line.quantityInLiters!)} L)'
         : '';
+    // Unit price shown under the line amount, as a price column. Items sold by
+    // liters show it per liter (the line stores it per container: unit price
+    // × units / liters gives it back).
+    final perLiter = line.unitPrice != null &&
+            line.quantityInLiters != null &&
+            line.quantityInLiters! > 0
+        ? line.unitPrice! * line.quantity / line.quantityInLiters!
+        : null;
+    final unitPriceText = perLiter != null
+        ? '${formatMoneyIn(perLiter, line.currency)} /L'
+        : line.unitPrice != null
+            ? '${formatMoneyIn(line.unitPrice!, line.currency)} c/u'
+            : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
       child: Row(
@@ -704,12 +733,23 @@ class _LineRow extends StatelessWidget {
           ),
           if (line.subtotal > 0)
             Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Text(formatMoney(line.subtotal),
-                  style: GoogleFonts.plusJakartaSans(
-                      color: AppColors.text1,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14)),
+              padding: const EdgeInsets.only(left: 8, right: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(formatMoneyIn(line.subtotal, line.currency),
+                      style: GoogleFonts.plusJakartaSans(
+                          color: AppColors.text1,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14)),
+                  if (unitPriceText != null) ...[
+                    const SizedBox(height: 2),
+                    Text(unitPriceText,
+                        style: GoogleFonts.inter(
+                            color: AppColors.text2, fontSize: 12)),
+                  ],
+                ],
+              ),
             ),
           IconButton(
             icon: const Icon(Icons.close_rounded,

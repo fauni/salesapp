@@ -63,9 +63,11 @@ and the one place worth decoupling for testing.
 - **Reps only see their own customers** (client decision 2026-11-04): customers
   are scoped by SAP `SalesPersonCode` (OCRD.SlpCode) = the user's
   `SalesEmployeeCode` — in search, detail, contacts, and enforced again on
-  `POST /api/orders` and duplicate. Administrators see all. A rep without a
-  `SalesEmployeeCode` sees **none**; customers with no salesperson in SAP are
-  visible only to Administrators. Logic lives in `CustomerScope`.
+  `POST /api/orders` and duplicate. Administrators see all. A user **without**
+  a `SalesEmployeeCode` also sees **all** customers (changed 2026-11-09, was
+  "none"); a code that isn't a positive number sees none. Customers with no
+  salesperson in SAP are visible only to Administrators and users without a
+  code. Logic lives in `CustomerScope`.
 - **Numbering series are SAP's**, we only store which SAP series a user is
   allowed to use (`UserSalesSeries.SapSeriesId`) — never replicate SAP's
   series catalog locally.

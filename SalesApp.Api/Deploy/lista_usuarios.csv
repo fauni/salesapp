@@ -1,0 +1,38 @@
+username;password;role;salesEmployeeCode;sapAccount;isActive
+roberto.caquihua;Temp1234;Salesperson;4;Solicitante 1 ;true
+rodrigo.monasterio;Temp1234;Salesperson;102;Solicitante 1 ;true
+roly.limachi;Temp1234;Salesperson;123;Solicitante 1 ;true
+jorge.rocha;Temp1234;Salesperson;126;Solicitante 1 ;true
+richard.coarite;Temp1234;Salesperson;132;Solicitante 1 ;true
+manuel.quispe;Temp1234;Salesperson;133;Solicitante 1 ;true
+james.saldana;Temp1234;Salesperson;63;Solicitante 1 ;true
+leonardo.candia;Temp1234;Salesperson;76;Solicitante 1 ;true
+federico.valda;Temp1234;Salesperson;97;Solicitante 1 ;true
+guery.melgar;Temp1234;Salesperson;105;Solicitante 1 ;true
+yordy.quiroga;Temp1234;Salesperson;119;Solicitante 1 ;true
+jesus.padilla;Temp1234;Salesperson;128;Solicitante 1 ;true
+juan.cuellar;Temp1234;Salesperson;74;Solicitante 3;true
+javier.janco;Temp1234;Salesperson;85;Solicitante 3;true
+luis.quiroz;Temp1234;Salesperson;115;Solicitante 3;true
+alex.caquihua;Temp1234;Salesperson;121;Solicitante 3;true
+donaldo.ruiz;Temp1234;Salesperson;131;Solicitante 3;true
+luis.denker;Temp1234;Salesperson;12;Solicitante 3;true
+yuliza.flores;Temp1234;Salesperson;75;Solicitante 3;true
+sebastian.dominguez;Temp1234;Salesperson;127;Solicitante 3;true
+samuel.rodriguez;Temp1234;Salesperson;116;Solicitante 2;true
+limbert.languidey;Temp1234;Salesperson;130;Solicitante 2;true
+cristobal.cespedes;Temp1234;Salesperson;50;Solicitante 2;true
+gabriel.moza;Temp1234;Salesperson;54;Solicitante 2;true
+javier.pena;Temp1234;Salesperson;87;Solicitante 2;true
+aldo.gutierrez;Temp1234;Salesperson;113;Solicitante 2;true
+stewart.zambrana;Temp1234;Salesperson;44;Solicitante 1 ;true
+luis.leanos;Temp1234;Salesperson;108;Solicitante 1 ;true
+nando.coimbra;Temp1234;Salesperson;124;Solicitante 1 ;true
+bernardo.osinaga;Temp1234;Salesperson;71;Solicitante 1 ;true
+leonardo.peredo;Temp1234;Salesperson;73;Solicitante 1 ;true
+ulise.pena;Temp1234;Salesperson;78;Solicitante 1 ;true
+bladimir.barriga;Temp1234;Salesperson;88;Solicitante 1 ;true
+carlos.robles;Temp1234;Salesperson;93;Solicitante 1 ;true
+alexis.camacho;Temp1234;Salesperson;134;Solicitante 1 ;true
+henry.gutierrez;Temp1234;Admin;;Solicitante 1 ;true
+wilson.burgos;Temp1234;Admin;;Solicitante 1 ;true

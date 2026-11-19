@@ -10,6 +10,10 @@ part 'auth_state.dart';
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository _repository;
 
+  /// For one-off account calls that don't change auth state (e.g. the Perfil
+  /// screen's password change) — AuthRepository isn't a RepositoryProvider.
+  AuthRepository get repository => _repository;
+
   AuthBloc(this._repository) : super(const AuthState.unknown()) {
     on<AuthCheckRequested>(_onCheckRequested);
     on<AuthLoginRequested>(_onLoginRequested);

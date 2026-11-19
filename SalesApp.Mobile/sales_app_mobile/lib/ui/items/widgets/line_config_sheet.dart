@@ -721,7 +721,6 @@ class _LineConfigSheetState extends State<_LineConfigSheet> {
               orElse: () => null,
             );
 
-    final hasStock = (selected?.available ?? 0) > 0;
     final radius = BorderRadius.circular(AppRadius.md);
 
     // Material + InkWell so the ripple paints over the white card.
@@ -804,20 +803,8 @@ class _LineConfigSheetState extends State<_LineConfigSheet> {
                                   foreground: AppColors.text2,
                                   background: AppColors.lineSoft,
                                 ),
-                              _pill(
-                                hasStock
-                                    ? 'Disponible: ${formatStock(selected.available, uom: widget.item.inventoryUom, liters: widget.item.litersFor(selected.available))}'
-                                    : 'Sin stock disponible',
-                                icon: hasStock
-                                    ? Icons.check_circle_rounded
-                                    : Icons.error_outline_rounded,
-                                foreground: hasStock
-                                    ? AppColors.positive
-                                    : AppColors.negative,
-                                background: hasStock
-                                    ? AppColors.positiveBg
-                                    : AppColors.negativeBg,
-                              ),
+                              // No stock label here (client request
+                              // 2026-11-09), same as the warehouse picker.
                             ],
                           ),
                         ],

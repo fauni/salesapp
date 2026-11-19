@@ -1,0 +1,8 @@
+username;password;role;salesEmployeeCode;sapAccount;isActive;;;
+jperez;Temp1234;Salesperson;12;Soilicitante 1;true;;;
+mlopez;Temp1234;Salesperson;15;Ventas Santa Cruz;true;;;
+rgomez;Temp1234;Salesperson;;;true;;;
+supervisor1;Temp1234;Supervisor;;;true;;;
+;;;;;;;;
+;;;;;;;;
+;;;;;;;;

@@ -51,7 +51,9 @@ class _WarehousePickerScreen extends StatefulWidget {
 class _WarehousePickerScreenState extends State<_WarehousePickerScreen> {
   final _searchController = TextEditingController();
   String _query = '';
-  bool _onlyInStock = false;
+  // On by default (client request 2026-11-09): reps pick among warehouses
+  // that actually have stock; they can switch it off to see all.
+  bool _onlyInStock = true;
 
   @override
   void dispose() {
@@ -108,11 +110,15 @@ class _WarehousePickerScreenState extends State<_WarehousePickerScreen> {
                   decoration: InputDecoration(
                     filled: true,
                     fillColor: AppColors.bgPage,
-                    prefixIcon: const Icon(Icons.search_rounded,
-                        color: AppColors.text2),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: AppColors.text2,
+                    ),
                     hintText: 'Buscar almacén por nombre o código',
                     hintStyle: GoogleFonts.inter(
-                        color: AppColors.text3, fontSize: 14),
+                      color: AppColors.text3,
+                      fontSize: 14,
+                    ),
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -124,8 +130,10 @@ class _WarehousePickerScreenState extends State<_WarehousePickerScreen> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(AppRadius.pill),
-                      borderSide:
-                          const BorderSide(color: AppColors.primary, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                     ),
                     suffixIcon: _query.isEmpty
                         ? null
@@ -149,7 +157,9 @@ class _WarehousePickerScreenState extends State<_WarehousePickerScreen> {
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.primaryTint,
                         borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -174,8 +184,11 @@ class _WarehousePickerScreenState extends State<_WarehousePickerScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.search_off_rounded,
-                            size: 44, color: AppColors.text3),
+                        const Icon(
+                          Icons.search_off_rounded,
+                          size: 44,
+                          color: AppColors.text3,
+                        ),
                         const SizedBox(height: 10),
                         Text(
                           'Sin almacenes que coincidan',
@@ -190,7 +203,9 @@ class _WarehousePickerScreenState extends State<_WarehousePickerScreen> {
                           Text(
                             'Probá quitando el filtro "Solo con stock"',
                             style: GoogleFonts.inter(
-                                color: AppColors.text2, fontSize: 13),
+                              color: AppColors.text2,
+                              fontSize: 13,
+                            ),
                           ),
                         ],
                       ],
@@ -204,8 +219,7 @@ class _WarehousePickerScreenState extends State<_WarehousePickerScreen> {
                       warehouse: results[i],
                       litersPerUnit: widget.litersPerUnit,
                       inventoryUom: widget.inventoryUom,
-                      selected:
-                          results[i].warehouseCode == widget.selectedCode,
+                      selected: results[i].warehouseCode == widget.selectedCode,
                       onTap: () =>
                           Navigator.of(context).pop(results[i].warehouseCode),
                     ),
@@ -290,6 +304,11 @@ class _WarehouseCard extends StatelessWidget {
     this.inventoryUom,
   });
 
+  // Stock info is hidden from reps (client request 2026-11-09): no stock
+  // label nor figures on the card. Kept in code — set to true to show them
+  // again (available pill + in stock/committed/ordered).
+  static const _showStockFigures = false;
+
   double? _liters(double units) {
     final perUnit = litersPerUnit;
     return perUnit == null || perUnit <= 0 ? null : units * perUnit;
@@ -327,7 +346,9 @@ class _WarehouseCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: hasStock ? AppColors.positiveBg : AppColors.lineSoft,
+                      color: hasStock
+                          ? AppColors.positiveBg
+                          : AppColors.lineSoft,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                     child: Icon(
@@ -363,20 +384,21 @@ class _WarehouseCard extends StatelessWidget {
                                 foreground: AppColors.text2,
                                 background: AppColors.lineSoft,
                               ),
-                            _pill(
-                              hasStock
-                                  ? 'Disponible: ${formatStock(w.available, uom: inventoryUom, liters: _liters(w.available))}'
-                                  : 'Sin stock disponible',
-                              icon: hasStock
-                                  ? Icons.check_circle_rounded
-                                  : Icons.remove_circle_outline_rounded,
-                              foreground: hasStock
-                                  ? AppColors.positive
-                                  : AppColors.text2,
-                              background: hasStock
-                                  ? AppColors.positiveBg
-                                  : AppColors.lineSoft,
-                            ),
+                            if (_showStockFigures)
+                              _pill(
+                                hasStock
+                                    ? 'Disponible: ${formatStock(w.available, uom: inventoryUom, liters: _liters(w.available))}'
+                                    : 'Sin stock disponible',
+                                icon: hasStock
+                                    ? Icons.check_circle_rounded
+                                    : Icons.remove_circle_outline_rounded,
+                                foreground: hasStock
+                                    ? AppColors.positive
+                                    : AppColors.text2,
+                                background: hasStock
+                                    ? AppColors.positiveBg
+                                    : AppColors.lineSoft,
+                              ),
                           ],
                         ),
                       ],
@@ -392,29 +414,39 @@ class _WarehouseCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
               // Stock breakdown on a soft strip, separated by thin dividers.
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: selected ? AppColors.card : AppColors.bgPage,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      _stockMetric('En stock', w.inStock),
-                      const VerticalDivider(
-                          width: 16, thickness: 1, color: AppColors.line),
-                      _stockMetric('Comprom.', w.committed),
-                      const VerticalDivider(
-                          width: 16, thickness: 1, color: AppColors.line),
-                      _stockMetric('Pedido', w.ordered),
-                    ],
+              if (_showStockFigures) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected ? AppColors.card : AppColors.bgPage,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      children: [
+                        _stockMetric('En stock', w.inStock),
+                        const VerticalDivider(
+                          width: 16,
+                          thickness: 1,
+                          color: AppColors.line,
+                        ),
+                        _stockMetric('Comprom.', w.committed),
+                        const VerticalDivider(
+                          width: 16,
+                          thickness: 1,
+                          color: AppColors.line,
+                        ),
+                        _stockMetric('Pedido', w.ordered),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -461,9 +493,10 @@ class _WarehouseCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: GoogleFonts.inter(
-                  color: AppColors.text3, fontSize: 11)),
+          Text(
+            label,
+            style: GoogleFonts.inter(color: AppColors.text3, fontSize: 11),
+          ),
           const SizedBox(height: 2),
           Text(
             formatStock(value, uom: inventoryUom),

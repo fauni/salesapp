@@ -40,6 +40,37 @@ class AuthRepository {
     }
   }
 
+  /// POST /api/auth/change-password — the logged-in user's own password.
+  /// The session (JWT) stays valid; nothing to store. Backend messages are
+  /// English, so the expected ones are translated here.
+  Future<void> changePassword(
+      String currentPassword, String newPassword) async {
+    try {
+      await _dio.post(
+        '/api/auth/change-password',
+        data: {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        },
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final message =
+          data is Map && data['message'] is String ? data['message'] : null;
+      switch (message) {
+        case 'Current password is incorrect.':
+          throw const AuthException('La contraseña actual es incorrecta');
+        case 'The new password must be different from the current one.':
+          throw const AuthException(
+              'La nueva contraseña debe ser distinta de la actual');
+        case 'Password must be at least 6 characters.':
+          throw const AuthException(
+              'La nueva contraseña debe tener al menos 6 caracteres');
+      }
+      throw AuthException(_networkMessage(e));
+    }
+  }
+
   Future<String?> currentToken() => _storage.readToken();
 
   Future<void> logout() => _storage.clear();
