@@ -36,6 +36,7 @@ import 'ui/items/item_catalog_screen.dart';
 import 'ui/login/login_screen.dart';
 import 'ui/orders/order_detail_screen.dart';
 import 'ui/orders/order_summary_screen.dart';
+import 'ui/orders/warehouse_step_screen.dart';
 import 'ui/profile/profile_screen.dart';
 import 'ui/splash/splash_screen.dart';
 import 'ui/sap_accounts/sap_account_form_screen.dart';
@@ -187,14 +188,14 @@ GoRouter buildRouter(AuthBloc authBloc) {
             path: '/orders/:id/duplicate/catalog',
             pageBuilder: (context, state) {
               final id = state.pathParameters['id'];
-              final customer = context.read<CartBloc>().state.customer!;
+              // The summary makes sure a warehouse is picked before coming here.
+              final warehouse = context.read<CartBloc>().state.warehouse;
               return appPage(
                 BlocProvider(
-                  create: (context) =>
-                      ItemsBloc(context.read<ItemRepository>())
-                        ..add(const ItemsSearchChanged('')),
+                  create: (context) => ItemsBloc(context.read<ItemRepository>(),
+                      warehouseCode: warehouse?.code)
+                    ..add(const ItemsSearchChanged('')),
                   child: ItemCatalogScreen(
-                    customer: customer,
                     summaryRoute: '/orders/$id/duplicate',
                   ),
                 ),
@@ -214,7 +215,8 @@ GoRouter buildRouter(AuthBloc authBloc) {
           ),
         ),
       ),
-      // The new-order building flow (catalog + summary) shares one CartBloc.
+      // The new-order building flow (warehouse + catalog + summary) shares one
+      // CartBloc. Order: client picker → warehouse → catalog → summary.
       ShellRoute(
         builder: (context, state, child) => BlocProvider(
           create: (_) => CartBloc(),
@@ -222,18 +224,26 @@ GoRouter buildRouter(AuthBloc authBloc) {
         ),
         routes: [
           GoRoute(
-            path: '/new-order/catalog',
+            path: '/new-order/warehouse',
             // No customer (cold deep-link) => bounce back to the client picker.
             redirect: (context, state) =>
                 state.extra is Customer ? null : '/new-order',
+            pageBuilder: (context, state) => appPage(
+              WarehouseStepScreen(customer: state.extra as Customer),
+            ),
+          ),
+          GoRoute(
+            path: '/new-order/catalog',
+            // Customer + warehouse come from the shared CartBloc (set by the
+            // previous steps); the screen handles a cold deep link without them.
             pageBuilder: (context, state) {
-              final customer = state.extra as Customer;
+              final warehouse = context.read<CartBloc>().state.warehouse;
               return appPage(
                 BlocProvider(
-                  create: (context) =>
-                      ItemsBloc(context.read<ItemRepository>())
-                        ..add(const ItemsSearchChanged('')),
-                  child: ItemCatalogScreen(customer: customer),
+                  create: (context) => ItemsBloc(context.read<ItemRepository>(),
+                      warehouseCode: warehouse?.code)
+                    ..add(const ItemsSearchChanged('')),
+                  child: const ItemCatalogScreen(),
                 ),
               );
             },

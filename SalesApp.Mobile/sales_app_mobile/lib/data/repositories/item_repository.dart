@@ -10,21 +10,22 @@ class ItemRepository {
 
   ItemRepository({required Dio dio}) : _dio = dio;
 
-  /// GET /api/items?search=&page=&pageSize=
+  /// GET /api/items?search=&warehouse=&page=&pageSize=
   ///
-  /// `priceList` is intentionally NOT sent (decision 2026-08-09): prices are not
-  /// resolved by list; the catalog shows stock. `pageSize` is capped at 20 by
-  /// the backend.
+  /// [warehouseCode] = the order's warehouse: the backend then returns only
+  /// items with available stock in it. `priceList` is intentionally NOT sent
+  /// (decision 2026-08-09). `pageSize` is capped at 20 by the backend.
   Future<ItemsPage> search({
     String query = '',
-    bool inStockOnly = false,
+    String? warehouseCode,
     int page = 1,
     int pageSize = 20,
   }) async {
     try {
       final resp = await _dio.get('/api/items', queryParameters: {
         if (query.isNotEmpty) 'search': query,
-        if (inStockOnly) 'inStockOnly': true,
+        if (warehouseCode != null && warehouseCode.isNotEmpty)
+          'warehouse': warehouseCode,
         'page': page,
         'pageSize': pageSize,
       });

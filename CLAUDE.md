@@ -75,8 +75,14 @@ and the one place worth decoupling for testing.
   for every user, admin-managed via `/api/warehouses`). The item catalog only
   returns stock for allowed warehouses and `POST /api/orders` rejects lines
   using any other. **An empty list allows NONE** (client decision 2026-10-30).
-  The catalog's "in stock only" filter still counts stock in all warehouses
-  (SAP OData limitation) — accepted for now.
+  **One warehouse per order** (client request 2026-11-19): the app flow is
+  customer → warehouse (allowed ones, `GET /api/warehouses/allowed`, any
+  user) → catalog. `GET /api/items?warehouse=` returns only items with
+  available stock (InStock > Committed) in that warehouse — via a
+  `$crossjoin(Items,Items/ItemWarehouseInfoCollection)` for the codes, then
+  the regular Items query. `POST /api/orders` requires a `WarehouseCode` on
+  every line and the same one on all lines. Without `warehouse`, the legacy
+  `inStockOnly` filter still counts stock in all warehouses.
 - Order lines carry **only the sales unit of measure** (`SalesUnitOfMeasure`
   → SAP line `UoMCode`). The TFE (electronic invoicing) UoM was **dropped**
   from order lines on 2026-08-08 (client decision, supersedes the earlier

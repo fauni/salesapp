@@ -53,6 +53,17 @@ class CartBranchSet extends CartEvent {
   List<Object?> get props => [branchCode];
 }
 
+/// Sets the order's single warehouse and reassigns it to every line already
+/// in the cart (new lines inherit it). Null clears the choice without
+/// touching the lines (e.g. a duplicated order's warehouse is no longer
+/// allowed — the summary then requires picking one).
+class CartWarehouseSet extends CartEvent {
+  final Warehouse? warehouse;
+  const CartWarehouseSet(this.warehouse);
+  @override
+  List<Object?> get props => [warehouse];
+}
+
 /// Resets the cart and precharges it from an existing [Order] — used by
 /// "Duplicar pedido" to open the summary with the source order's customer and
 /// lines already loaded, ready to edit before creating a NEW order.

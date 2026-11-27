@@ -8,12 +8,13 @@ using SalesApp.Infrastructure.Persistence;
 
 namespace SalesApp.Api.Controllers;
 
-// Admin-only management of the global AllowedWarehouses list: which SAP
-// warehouses the item catalog offers and order lines may use (same list for
-// every user). An empty list allows none.
+// Global AllowedWarehouses list: which SAP warehouses the item catalog offers
+// and order lines may use (same list for every user). An empty list allows
+// none. Managing it is Administrator-only; reading the allowed+active list
+// (GET allowed) is open to every user — the new-order flow picks one.
 [ApiController]
 [Route("api/warehouses")]
-[Authorize(Roles = "Administrator")]
+[Authorize]
 public class WarehousesController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -34,6 +35,7 @@ public class WarehousesController : ControllerBase
     // Every active SAP warehouse, flagged with whether it's allowed. Allowed
     // codes no longer active in SAP are listed too, so they can be removed.
     [HttpGet]
+    [Authorize(Roles = "Administrator")]
     public async Task<ActionResult<IEnumerable<WarehouseDto>>> List(CancellationToken ct)
     {
         var catalog = await _warehouseCatalog.GetAllAsync(ct);
@@ -58,6 +60,7 @@ public class WarehousesController : ControllerBase
     // PUT /api/warehouses/allowed
     // Replaces the whole allowed list.
     [HttpPut("allowed")]
+    [Authorize(Roles = "Administrator")]
     public async Task<ActionResult<IEnumerable<WarehouseDto>>> UpdateAllowed(
         UpdateAllowedWarehousesRequest request, CancellationToken ct)
     {
@@ -88,6 +91,32 @@ public class WarehousesController : ControllerBase
         _allowedWarehouses.Invalidate();
 
         return await List(ct);
+    }
+
+    // GET /api/warehouses/allowed  (any authenticated user)
+    // Allowed AND active warehouses — the choices for a new order. Same
+    // criteria as the item catalog (ItemsController.MapItem): inactive ones
+    // can't take orders; a code missing from the catalog (names unavailable)
+    // stays, named by its code.
+    [HttpGet("allowed")]
+    public async Task<ActionResult<IEnumerable<AllowedWarehouseDto>>> ListAllowed(CancellationToken ct)
+    {
+        var catalog = await _warehouseCatalog.GetAllAsync(ct);
+        var allowed = await _allowedWarehouses.GetCodesAsync(ct);
+
+        var result = new List<AllowedWarehouseDto>();
+        foreach (var code in allowed)
+        {
+            catalog.TryGetValue(code, out var info);
+            if (info?.Inactive == true) continue;
+            result.Add(new AllowedWarehouseDto
+            {
+                Code = code,
+                Name = string.IsNullOrWhiteSpace(info?.Name) ? code : info.Name
+            });
+        }
+
+        return Ok(result.OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase));
     }
 
     // Straight from the DB (not the cache) — admins must see the real state.

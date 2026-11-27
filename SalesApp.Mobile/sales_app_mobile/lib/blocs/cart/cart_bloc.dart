@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/models/cart_line.dart';
 import '../../data/models/customer.dart';
 import '../../data/models/order.dart';
+import '../../data/models/warehouse.dart';
 
 part 'cart_event.dart';
 part 'cart_state.dart';
@@ -17,10 +18,11 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     });
 
     on<CartLineSaved>((event, emit) {
-      // New/edited lines inherit the order-wide project/branch automatically.
+      // New/edited lines inherit the order-wide project/branch/warehouse.
       final line = event.line.copyWith(
         projectCode: state.projectCode,
         branchCode: state.branchCode,
+        warehouseCode: state.warehouse?.code,
       );
       final lines = [...state.lines];
       final index = lines.indexWhere((l) => l.itemCode == line.itemCode);
@@ -39,7 +41,24 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     });
 
     on<CartCleared>((event, emit) {
-      emit(CartState(customer: state.customer));
+      emit(CartState(customer: state.customer, warehouse: state.warehouse));
+    });
+
+    on<CartWarehouseSet>((event, emit) {
+      final warehouse = event.warehouse;
+      if (warehouse == null) {
+        emit(state.copyWith(clearWarehouse: true));
+        return;
+      }
+      final lines = [
+        for (final l in state.lines)
+          l.copyWith(
+            warehouseCode: warehouse.code,
+            keepProjectCode: true,
+            keepBranchCode: true,
+          ),
+      ];
+      emit(state.copyWith(lines: lines, warehouse: warehouse));
     });
 
     on<CartProjectSet>((event, emit) {
@@ -87,7 +106,19 @@ class CartBloc extends Bloc<CartEvent, CartState> {
             branchCode: l.branchCode,
           ),
       ];
-      emit(CartState(customer: customer, lines: lines));
+      // One warehouse per order: keep the source's only if all its lines
+      // share one. The name isn't on the order — the summary resolves it
+      // against the allowed list (and clears it if no longer allowed).
+      final codes = {
+        for (final l in order.lines)
+          if ((l.warehouseCode ?? '').isNotEmpty) l.warehouseCode!,
+      };
+      final allTagged =
+          order.lines.every((l) => (l.warehouseCode ?? '').isNotEmpty);
+      final warehouse = codes.length == 1 && allTagged
+          ? Warehouse(code: codes.first, name: codes.first)
+          : null;
+      emit(CartState(customer: customer, lines: lines, warehouse: warehouse));
     });
   }
 }

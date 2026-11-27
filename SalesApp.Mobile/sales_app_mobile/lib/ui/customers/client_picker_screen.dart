@@ -4,9 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../widgets/app_scaffold.dart';
 import 'widgets/customer_search_view.dart';
 
-/// New order — step 1: pick the client. Selecting a customer starts the order
-/// flow (item catalog arrives in Etapa 4). Reached from the FAB (pushed → back
-/// arrow) or the drawer (root → hamburger).
+/// New order — step 1: pick the client. Then the order's warehouse
+/// (`/new-order/warehouse`), then the catalog. Reached from the FAB (pushed →
+/// back arrow) or the drawer (root → hamburger).
 class ClientPickerScreen extends StatelessWidget {
   const ClientPickerScreen({super.key});
 
@@ -17,7 +17,7 @@ class ClientPickerScreen extends StatelessWidget {
       onBack: context.canPop() ? () => context.pop() : null,
       body: CustomerSearchView(
         onSelect: (customer) => context.push(
-          '/new-order/catalog',
+          '/new-order/warehouse',
           extra: customer,
         ),
       ),

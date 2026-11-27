@@ -19,10 +19,11 @@ class ItemsNextPageRequested extends ItemsEvent {
   const ItemsNextPageRequested();
 }
 
-/// Toggles the "only in-stock" filter. Re-runs the search from page 1.
-class ItemsInStockFilterChanged extends ItemsEvent {
-  final bool inStockOnly;
-  const ItemsInStockFilterChanged(this.inStockOnly);
+/// The order's warehouse changed: re-runs the search from page 1, listing
+/// items with stock in the new warehouse.
+class ItemsWarehouseChanged extends ItemsEvent {
+  final String warehouseCode;
+  const ItemsWarehouseChanged(this.warehouseCode);
   @override
-  List<Object?> get props => [inStockOnly];
+  List<Object?> get props => [warehouseCode];
 }

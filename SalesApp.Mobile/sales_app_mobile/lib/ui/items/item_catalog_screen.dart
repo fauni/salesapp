@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../blocs/cart/cart_bloc.dart';
 import '../../blocs/items/items_bloc.dart';
-import '../../data/models/customer.dart';
 import '../../data/models/item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
@@ -15,12 +14,13 @@ import 'widgets/cart_pill.dart';
 import 'widgets/item_grid_tile.dart';
 import 'widgets/item_tile.dart';
 import 'widgets/line_config_sheet.dart';
+import 'widgets/warehouse_picker.dart';
 
-/// New order — step 2: item catalog. Search + infinite scroll, tap an item to
-/// configure its line, floating cart pill to review the in-progress order.
+/// New order — step 3: item catalog for the order's warehouse (customer and
+/// warehouse already in the CartBloc). Lists only items with stock in that
+/// warehouse. Search + infinite scroll, tap an item to configure its line,
+/// floating cart pill to review the in-progress order.
 class ItemCatalogScreen extends StatefulWidget {
-  final Customer customer;
-
   /// Route the floating cart pill pushes to review the order. Defaults to the
   /// normal new-order summary; "Duplicar pedido" passes its own summary route
   /// so the pill stays inside that flow instead.
@@ -28,7 +28,6 @@ class ItemCatalogScreen extends StatefulWidget {
 
   const ItemCatalogScreen({
     super.key,
-    required this.customer,
     this.summaryRoute = '/new-order/summary',
   });
 
@@ -44,9 +43,26 @@ class _ItemCatalogScreenState extends State<ItemCatalogScreen> {
   @override
   void initState() {
     super.initState();
-    // Attach the chosen customer to the order being built.
-    context.read<CartBloc>().add(CartCustomerSet(widget.customer));
     _scrollController.addListener(_onScroll);
+  }
+
+  /// "Cambiar" almacén: one warehouse per order, so with lines in the cart
+  /// confirm first — they all move to the new warehouse.
+  Future<void> _changeWarehouse() async {
+    final cartBloc = context.read<CartBloc>();
+    final itemsBloc = context.read<ItemsBloc>();
+    final current = cartBloc.state.warehouse;
+    final picked =
+        await showWarehousePicker(context, selectedCode: current?.code);
+    if (!mounted || picked == null || picked.code == current?.code) return;
+
+    final count = cartBloc.state.count;
+    if (count > 0) {
+      final ok = await confirmWarehouseChange(context, picked, count);
+      if (!ok) return;
+    }
+    cartBloc.add(CartWarehouseSet(picked));
+    itemsBloc.add(ItemsWarehouseChanged(picked.code));
   }
 
   @override
@@ -79,6 +95,20 @@ class _ItemCatalogScreenState extends State<ItemCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cart = context.watch<CartBloc>().state;
+    // Cold deep link (or a lost flow): no customer/warehouse to work with.
+    if (cart.customer == null || cart.warehouse == null) {
+      return AppScaffold(
+        title: 'Catálogo',
+        onBack: () => context.go('/new-order'),
+        body: StatusMessage(
+          icon: Icons.warehouse_outlined,
+          title: 'Elegí un cliente y un almacén primero',
+          actionLabel: 'Empezar pedido',
+          onAction: () => context.go('/new-order'),
+        ),
+      );
+    }
     return AppScaffold(
       title: 'Catálogo',
       onBack: () => context.pop(),
@@ -120,16 +150,16 @@ class _ItemCatalogScreenState extends State<ItemCatalogScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              BlocBuilder<ItemsBloc, ItemsState>(
-                buildWhen: (a, b) => a.inStockOnly != b.inStockOnly,
-                builder: (context, state) => _StockFilterChip(
-                  active: state.inStockOnly,
-                  onToggle: () => context
-                      .read<ItemsBloc>()
-                      .add(ItemsInStockFilterChanged(!state.inStockOnly)),
+              Flexible(
+                child: BlocBuilder<CartBloc, CartState>(
+                  buildWhen: (a, b) => a.warehouse != b.warehouse,
+                  builder: (context, cart) => _WarehouseChip(
+                    label: cart.warehouse?.displayName ?? '—',
+                    onTap: _changeWarehouse,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 12),
               BlocBuilder<ItemsBloc, ItemsState>(
                 buildWhen: (a, b) =>
                     a.totalCount != b.totalCount || a.status != b.status,
@@ -169,9 +199,7 @@ class _ItemCatalogScreenState extends State<ItemCatalogScreen> {
             if (state.items.isEmpty) {
               final title = state.query.isNotEmpty
                   ? 'Sin resultados para "${state.query}"'
-                  : (state.inStockOnly
-                      ? 'No hay ítems con stock'
-                      : 'No hay ítems');
+                  : 'No hay ítems con stock en este almacén';
               return StatusMessage(
                 icon: Icons.inventory_2_outlined,
                 title: title,
@@ -254,50 +282,54 @@ class _ItemCatalogScreenState extends State<ItemCatalogScreen> {
   }
 }
 
-/// Prominent on/off pill for the "only in-stock" catalog filter. Filled primary
-/// when active, outlined and muted when off.
-class _StockFilterChip extends StatelessWidget {
-  final bool active;
-  final VoidCallback onToggle;
+/// The order's warehouse as a filled pill with a "Cambiar" affordance.
+class _WarehouseChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
 
-  const _StockFilterChip({required this.active, required this.onToggle});
+  const _WarehouseChip({required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onToggle,
+        onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+        child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: active ? AppColors.primary : AppColors.card,
+            color: AppColors.primary,
             borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(
-              color: active ? AppColors.primary : AppColors.line,
-              width: 1.5,
-            ),
-            boxShadow: active ? AppShadows.card : null,
+            boxShadow: AppShadows.card,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                active
-                    ? Icons.check_circle_rounded
-                    : Icons.inventory_2_outlined,
-                size: 18,
-                color: active ? Colors.white : AppColors.text2,
+              const Icon(Icons.warehouse_outlined,
+                  size: 18, color: Colors.white),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
               ),
               const SizedBox(width: 8),
-              Text(
-                'Solo con stock',
+              const Text(
+                'Cambiar',
                 style: TextStyle(
-                  color: active ? Colors.white : AppColors.text1,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.white70,
                 ),
               ),
             ],

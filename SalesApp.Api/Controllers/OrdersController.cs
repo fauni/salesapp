@@ -60,6 +60,14 @@ public class OrdersController : ControllerBase
         if (!await IsCustomerAllowedAsync(request.CustomerCode, ct))
             return BadRequest(new { message = "Customer not allowed." });
 
+        // One warehouse per order (picked right after the customer in the app):
+        // every line must carry it, and all lines the same one.
+        if (request.Lines.Any(l => string.IsNullOrWhiteSpace(l.WarehouseCode)))
+            return BadRequest(new { message = "Every line needs a WarehouseCode." });
+        if (request.Lines.Select(l => l.WarehouseCode!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+            return BadRequest(new { message = "All lines must use the same warehouse." });
+
         var warehouseError = await ValidateWarehousesAsync(request.Lines, ct);
         if (warehouseError != null) return BadRequest(new { message = warehouseError });
 

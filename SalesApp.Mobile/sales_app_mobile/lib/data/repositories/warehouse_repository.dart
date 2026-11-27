@@ -1,15 +1,30 @@
 import 'package:dio/dio.dart';
 
 import '../models/managed_warehouse.dart';
+import '../models/warehouse.dart';
 import '../network/api_error.dart';
 
-/// Admin-only management of the global allowed-warehouses list
-/// (`/api/warehouses`). All calls 403 for non-Administrator callers — the
-/// backend enforces this, the UI just hides the entry point (see app_drawer.dart).
+/// The global allowed-warehouses list (`/api/warehouses`). [listAllowed] is
+/// open to every user (new-order flow); [list] and [saveAllowed] are
+/// admin-only management — they 403 for non-Administrator callers (the
+/// backend enforces this, the UI just hides the entry point, see app_drawer.dart).
 class WarehouseRepository {
   final Dio _dio;
 
   WarehouseRepository({required Dio dio}) : _dio = dio;
+
+  /// GET /api/warehouses/allowed — allowed AND active warehouses, the
+  /// choices for a new order.
+  Future<List<Warehouse>> listAllowed() async {
+    try {
+      final resp = await _dio.get('/api/warehouses/allowed');
+      return (resp.data as List<dynamic>)
+          .map((e) => Warehouse.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } on DioException catch (e) {
+      throw mapDioError(e);
+    }
+  }
 
   /// GET /api/warehouses — every SAP warehouse with its `allowed` flag.
   Future<List<ManagedWarehouse>> list() async {

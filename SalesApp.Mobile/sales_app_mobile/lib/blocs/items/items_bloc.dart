@@ -16,13 +16,16 @@ EventTransformer<E> _debounceRestart<E>(Duration duration) {
 class ItemsBloc extends Bloc<ItemsEvent, ItemsState> {
   final ItemRepository _repository;
 
-  ItemsBloc(this._repository) : super(const ItemsState()) {
+  /// [warehouseCode] = the order's warehouse; the catalog lists only items
+  /// with stock in it.
+  ItemsBloc(this._repository, {String? warehouseCode})
+      : super(ItemsState(warehouseCode: warehouseCode)) {
     on<ItemsSearchChanged>(
       _onSearch,
       transformer: _debounceRestart(const Duration(milliseconds: 350)),
     );
     on<ItemsNextPageRequested>(_onNextPage);
-    on<ItemsInStockFilterChanged>(_onStockFilterChanged);
+    on<ItemsWarehouseChanged>(_onWarehouseChanged);
   }
 
   Future<void> _onSearch(
@@ -31,31 +34,26 @@ class ItemsBloc extends Bloc<ItemsEvent, ItemsState> {
   ) async {
     final query = event.query.trim();
     emit(state.copyWith(query: query, status: ItemsStatus.loading));
-    await _runSearch(query: query, inStockOnly: state.inStockOnly, emit: emit);
+    await _runSearch(emit);
   }
 
-  Future<void> _onStockFilterChanged(
-    ItemsInStockFilterChanged event,
+  Future<void> _onWarehouseChanged(
+    ItemsWarehouseChanged event,
     Emitter<ItemsState> emit,
   ) async {
     emit(state.copyWith(
-      inStockOnly: event.inStockOnly,
+      warehouseCode: event.warehouseCode,
       status: ItemsStatus.loading,
     ));
-    await _runSearch(
-        query: state.query, inStockOnly: event.inStockOnly, emit: emit);
+    await _runSearch(emit);
   }
 
-  /// Shared page-1 search used by both the query and the stock filter.
-  Future<void> _runSearch({
-    required String query,
-    required bool inStockOnly,
-    required Emitter<ItemsState> emit,
-  }) async {
+  /// Shared page-1 search (current query + warehouse).
+  Future<void> _runSearch(Emitter<ItemsState> emit) async {
     try {
       final result = await _repository.search(
-        query: query,
-        inStockOnly: inStockOnly,
+        query: state.query,
+        warehouseCode: state.warehouseCode,
         page: 1,
       );
       emit(state.copyWith(
@@ -87,7 +85,7 @@ class ItemsBloc extends Bloc<ItemsEvent, ItemsState> {
       final next = state.page + 1;
       final result = await _repository.search(
         query: state.query,
-        inStockOnly: state.inStockOnly,
+        warehouseCode: state.warehouseCode,
         page: next,
       );
       emit(state.copyWith(

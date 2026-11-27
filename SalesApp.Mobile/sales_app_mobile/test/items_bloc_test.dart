@@ -7,16 +7,19 @@ import 'package:sales_app_mobile/data/repositories/item_repository.dart';
 
 class _FakeItemRepo extends ItemRepository {
   final ItemsPage Function(String query, int page) handler;
+  final List<String?> warehouseCalls = [];
   _FakeItemRepo(this.handler) : super(dio: Dio());
 
   @override
   Future<ItemsPage> search({
     String query = '',
-    bool inStockOnly = false,
+    String? warehouseCode,
     int page = 1,
     int pageSize = 20,
-  }) async =>
-      handler(query, page);
+  }) async {
+    warehouseCalls.add(warehouseCode);
+    return handler(query, page);
+  }
 }
 
 Item _item(String code) => Item(code: code, name: 'Item $code');
@@ -55,6 +58,24 @@ void main() {
 
     expect(bloc.state.hasMore, isFalse);
     expect(bloc.state.items.map((i) => i.code), ['A', 'B', 'C']);
+    await bloc.close();
+  });
+
+  test('searches in the order warehouse and re-runs when it changes',
+      () async {
+    final repo = _FakeItemRepo((q, p) =>
+        ItemsPage(items: [_item('A')], page: p, pageSize: 20, totalCount: 1));
+    final bloc = ItemsBloc(repo, warehouseCode: 'W01')
+      ..add(const ItemsSearchChanged(''));
+    await bloc.stream.firstWhere((s) => s.status == ItemsStatus.success);
+    expect(repo.warehouseCalls, ['W01']);
+
+    bloc.add(const ItemsWarehouseChanged('W02'));
+    await bloc.stream.firstWhere(
+        (s) => s.warehouseCode == 'W02' && s.status == ItemsStatus.success);
+
+    expect(repo.warehouseCalls, ['W01', 'W02']);
+    expect(bloc.state.page, 1);
     await bloc.close();
   });
 }

@@ -12,11 +12,18 @@ class CartState extends Equatable {
   /// line). Same pattern as [projectCode].
   final String? branchCode;
 
+  /// The order's warehouse — ONE per order, picked right after the customer.
+  /// Every line carries its code; the catalog lists items with stock in it.
+  /// Null only while duplicating an order whose lines don't share a single
+  /// warehouse (the summary then requires picking one).
+  final Warehouse? warehouse;
+
   const CartState({
     this.customer,
     this.lines = const [],
     this.projectCode,
     this.branchCode,
+    this.warehouse,
   });
 
   int get count => lines.length;
@@ -60,6 +67,8 @@ class CartState extends Equatable {
     bool clearProjectCode = false,
     String? branchCode,
     bool clearBranchCode = false,
+    Warehouse? warehouse,
+    bool clearWarehouse = false,
   }) {
     return CartState(
       customer: customer ?? this.customer,
@@ -67,10 +76,11 @@ class CartState extends Equatable {
       projectCode:
           clearProjectCode ? null : (projectCode ?? this.projectCode),
       branchCode: clearBranchCode ? null : (branchCode ?? this.branchCode),
+      warehouse: clearWarehouse ? null : (warehouse ?? this.warehouse),
     );
   }
 
   @override
   List<Object?> get props =>
-      [customer?.code, lines, projectCode, branchCode];
+      [customer?.code, lines, projectCode, branchCode, warehouse];
 }

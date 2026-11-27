@@ -9,12 +9,12 @@ import '../../../core/format.dart';
 import '../../../data/models/cart_line.dart';
 import '../../../data/models/item.dart';
 import '../../../data/models/item_unit_of_measure.dart';
+import '../../../data/models/warehouse.dart';
 import '../../../data/network/api_error.dart';
 import '../../../data/repositories/item_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/gradient_button.dart';
-import 'warehouse_picker.dart';
 
 /// Result of the line-config bottom sheet.
 sealed class LineSheetResult {}
@@ -28,7 +28,8 @@ class LineRemoved extends LineSheetResult {}
 
 /// Opens the line-item config sheet (DESIGN.md screen 6). Sales UoM only (no
 /// TFE UoM). Fields limited to what the backend order line supports:
-/// quantity, warehouse, optional unit price, optional sales UoM.
+/// quantity, unit price, optional sales UoM. The warehouse is the order's
+/// (from the CartBloc) and is only shown, not chosen per line.
 ///
 /// Items sold by liters ([Item.sellsByLiters]) swap the quantity stepper for a
 /// "Cantidad en litros" input: quantity becomes read-only (liters / liters per
@@ -39,7 +40,8 @@ Future<LineSheetResult?> showLineConfigSheet(
   CartLine? existing,
 }) {
   final itemRepository = context.read<ItemRepository>();
-  final customer = context.read<CartBloc>().state.customer;
+  final cart = context.read<CartBloc>().state;
+  final customer = cart.customer;
   return showModalBottomSheet<LineSheetResult>(
     context: context,
     isScrollControlled: true,
@@ -50,6 +52,7 @@ Future<LineSheetResult?> showLineConfigSheet(
       itemRepository: itemRepository,
       priceListNum: customer?.priceListNum,
       customerCurrency: customer?.currency,
+      warehouse: cart.warehouse,
     ),
   );
 }
@@ -84,12 +87,17 @@ class _LineConfigSheet extends StatefulWidget {
   /// the price label when the price doesn't come from a price list.
   final String? customerCurrency;
 
+  /// The order's warehouse (one per order, picked before the catalog) —
+  /// shown read-only; not chosen per line.
+  final Warehouse? warehouse;
+
   const _LineConfigSheet({
     required this.item,
     required this.itemRepository,
     this.existing,
     this.priceListNum,
     this.customerCurrency,
+    this.warehouse,
   });
 
   @override
@@ -164,10 +172,7 @@ class _LineConfigSheetState extends State<_LineConfigSheet> {
     _priceListSource = e == null ? matchedPrice?.priceList : null;
     _currency =
         e?.currency ?? _priceCurrency(matchedPrice, widget.customerCurrency);
-    _warehouseCode = e?.warehouseCode ??
-        (widget.item.warehouses.isNotEmpty
-            ? widget.item.warehouses.first.warehouseCode
-            : null);
+    _warehouseCode = widget.warehouse?.code ?? e?.warehouseCode;
     if (_byLiters) {
       // Liters per unit is per INVENTORY unit, so the line must use it —
       // no UoM choice, nothing to load.
@@ -345,7 +350,6 @@ class _LineConfigSheetState extends State<_LineConfigSheet> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.existing != null;
-    final warehouses = widget.item.warehouses;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -399,10 +403,8 @@ class _LineConfigSheetState extends State<_LineConfigSheet> {
                     children: [
                       _byLiters ? _litersBlock() : _quantityBlock(),
                       const SizedBox(height: 16),
-                      if (warehouses.isNotEmpty) ...[
-                        _label('Almacén'),
-                        const SizedBox(height: 6),
-                        _warehouseSelector(warehouses),
+                      if (_warehouseCode != null) ...[
+                        _warehouseInfo(),
                         const SizedBox(height: 16),
                       ],
                       _label(_byLiters ? 'Precio por litro' : 'Precio unitario'),
@@ -713,155 +715,46 @@ class _LineConfigSheetState extends State<_LineConfigSheet> {
     );
   }
 
-  Widget _warehouseSelector(List<ItemWarehouseStock> warehouses) {
-    final selected = _warehouseCode == null
-        ? null
-        : warehouses.cast<ItemWarehouseStock?>().firstWhere(
-              (w) => w?.warehouseCode == _warehouseCode,
-              orElse: () => null,
-            );
-
-    final radius = BorderRadius.circular(AppRadius.md);
-
-    // Material + InkWell so the ripple paints over the white card.
-    return Material(
-      color: AppColors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(
-          color: selected == null ? AppColors.line : AppColors.primary,
-          width: selected == null ? 1 : 1.5,
-        ),
-      ),
-      child: InkWell(
-        onTap: () => _pickWarehouse(warehouses),
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-          child: Row(
-            children: [
-              // Leading tile: tinted when chosen, neutral while empty.
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: selected == null
-                      ? AppColors.lineSoft
-                      : AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Icon(
-                  Icons.warehouse_outlined,
-                  size: 22,
-                  color: selected == null ? AppColors.text3 : AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: selected == null
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Seleccionar almacén',
-                            style: GoogleFonts.plusJakartaSans(
-                              color: AppColors.text1,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${warehouses.length} almacén(es) disponibles',
-                            style: GoogleFonts.inter(
-                                color: AppColors.text3, fontSize: 12),
-                          ),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            selected.displayName,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              color: AppColors.text1,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              height: 1.25,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              if (selected.hasName)
-                                _pill(
-                                  selected.warehouseCode,
-                                  foreground: AppColors.text2,
-                                  background: AppColors.lineSoft,
-                                ),
-                              // No stock label here (client request
-                              // 2026-11-09), same as the warehouse picker.
-                            ],
-                          ),
-                        ],
-                      ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.text3),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Small rounded label used under the warehouse name (code, stock state).
-  Widget _pill(
-    String text, {
-    required Color foreground,
-    required Color background,
-    IconData? icon,
-  }) {
+  /// The order's warehouse, read-only: one warehouse per order, picked
+  /// before the catalog (change it from the catalog or the summary).
+  Widget _warehouseInfo() {
+    final w = widget.warehouse;
+    final name = w?.displayName ?? _warehouseCode!;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: foreground),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            text,
-            style: GoogleFonts.inter(
-              color: foreground,
-              fontWeight: FontWeight.w600,
-              fontSize: 11.5,
+          const Icon(Icons.warehouse_outlined,
+              size: 20, color: AppColors.text2),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                  text: 'Almacén  ',
+                  style: GoogleFonts.inter(
+                      color: AppColors.text2, fontSize: 13),
+                ),
+                TextSpan(
+                  text: name,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: AppColors.text1,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _pickWarehouse(List<ItemWarehouseStock> warehouses) async {
-    final code = await showWarehousePicker(
-      context,
-      warehouses: warehouses,
-      selectedCode: _warehouseCode,
-      litersPerUnit: widget.item.litersPerUnit,
-      inventoryUom: widget.item.inventoryUom,
-    );
-    if (code != null) {
-      setState(() => _warehouseCode = code);
-    }
   }
 }

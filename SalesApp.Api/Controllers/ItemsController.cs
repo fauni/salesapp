@@ -32,29 +32,50 @@ public class ItemsController : ControllerBase
     // to that cap so $top never silently returns fewer rows than TotalCount implies.
     private const int MaxPageSize = 20;
 
+    private readonly ILogger<ItemsController> _logger;
+
     public ItemsController(
         ISapServiceLayerClient sapClient,
         IWarehouseCatalog warehouseCatalog,
-        IAllowedWarehouses allowedWarehouses)
+        IAllowedWarehouses allowedWarehouses,
+        ILogger<ItemsController> logger)
     {
         _sapClient = sapClient;
         _warehouseCatalog = warehouseCatalog;
         _allowedWarehouses = allowedWarehouses;
+        _logger = logger;
     }
 
-    // GET /api/items?search=&category=&priceList=&inStockOnly=&page=&pageSize=
+    // GET /api/items?search=&category=&priceList=&inStockOnly=&warehouse=&page=&pageSize=
+    // With `warehouse` (the order's warehouse — one per order, picked right
+    // after the customer): only items with available stock in THAT warehouse;
+    // `inStockOnly` is then ignored. Without it: legacy behavior.
     [HttpGet]
     public async Task<ActionResult<PagedResult<ItemDto>>> Search(
         [FromQuery] string? search,
         [FromQuery] int? category,
         [FromQuery] int? priceList,
         [FromQuery] bool inStockOnly = false,
+        [FromQuery] string? warehouse = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = MaxPageSize,
         CancellationToken ct = default)
     {
         if (page < 1) page = 1;
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+        if (!string.IsNullOrWhiteSpace(warehouse))
+        {
+            warehouse = warehouse.Trim();
+            var allowedCodes = await _allowedWarehouses.GetCodesAsync(ct);
+            var catalog = await _warehouseCatalog.GetAllAsync(ct);
+            if (!allowedCodes.Contains(warehouse)
+                || (catalog.TryGetValue(warehouse, out var whInfo) && whInfo.Inactive))
+                return BadRequest(new { message = $"Warehouse not allowed: {warehouse}." });
+
+            return Ok(await SearchInWarehouseAsync(
+                warehouse, search, category, priceList, page, pageSize, ct));
+        }
 
         var filters = new List<string>();
 
@@ -193,6 +214,99 @@ public class ItemsController : ControllerBase
             result[0].IsDefault = true;
 
         return Ok(result);
+    }
+
+    // Items with available stock (InStock > Committed) in one warehouse.
+    // A plain $filter on Items can't reach a single ItemWarehouseInfoCollection
+    // row, so this is two calls:
+    //  1. $crossjoin Items x Items/ItemWarehouseInfoCollection — filter, order
+    //     and paginate on the warehouse row, returning only item codes;
+    //  2. the regular Items query for those (≤ 20) codes, mapped by MapItem
+    //     exactly like the unfiltered catalog (prices, allowed warehouses).
+    private async Task<PagedResult<ItemDto>> SearchInWarehouseAsync(
+        string warehouse, string? search, int? category, int? priceList,
+        int page, int pageSize, CancellationToken ct)
+    {
+        const string I = "Items";
+        const string W = "Items/ItemWarehouseInfoCollection";
+
+        var filters = new List<string>
+        {
+            $"{I}/ItemCode eq {W}/ItemCode",
+            $"{W}/WarehouseCode eq '{warehouse.Replace("'", "''")}'",
+            $"{W}/InStock gt {W}/Committed"
+        };
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().Replace("'", "''");
+            filters.Add($"(contains({I}/ItemName,'{s}') or contains({I}/ItemCode,'{s}'))");
+        }
+        if (category.HasValue)
+            filters.Add($"{I}/ItemsGroupCode eq {category.Value}");
+
+        var skip = (page - 1) * pageSize;
+        var joinQuery = $"$crossjoin({I},{W})"
+                        + $"?$expand={I}($select=ItemCode),{W}($select=WarehouseCode)"
+                        + $"&$filter={Uri.EscapeDataString(string.Join(" and ", filters))}"
+                        + $"&$orderby={I}/ItemName"
+                        + $"&$skip={skip}&$top={pageSize}&$inlinecount=allpages";
+
+        var joinJson = await _sapClient.GetAsync(joinQuery, ct);
+        using var joinDoc = JsonDocument.Parse(joinJson);
+        var codes = new List<string>();
+        foreach (var row in joinDoc.RootElement.GetProperty("value").EnumerateArray())
+        {
+            if (row.TryGetProperty(I, out var item) && Str(item, "ItemCode") is { } code)
+                codes.Add(code);
+        }
+
+        // DIAGNOSTIC (temporary): an empty page may be real (no stock) or a
+        // response shape we don't parse — log what SAP actually returned.
+        if (codes.Count == 0 && page == 1)
+        {
+            _logger.LogWarning(
+                "Warehouse catalog: crossjoin returned no item codes for {Warehouse}. SAP body: {Body}",
+                warehouse, joinJson.Length > 1500 ? joinJson[..1500] + "…" : joinJson);
+        }
+
+        // If SAP doesn't return a count for the crossjoin, keep infinite scroll
+        // going while pages come back full.
+        var totalCount = ReadInlineCount(joinDoc.RootElement, -1);
+        if (totalCount < 0)
+            totalCount = skip + codes.Count + (codes.Count == pageSize ? 1 : 0);
+
+        var items = new List<ItemDto>();
+        var result = new PagedResult<ItemDto>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+        if (codes.Count == 0) return result;
+
+        var codeFilter = string.Join(" or ",
+            codes.Select(c => $"ItemCode eq '{c.Replace("'", "''")}'"));
+        var itemsJson = await _sapClient.GetAsync(
+            $"Items?$select={ItemSelect}&$top={codes.Count}"
+            + $"&$filter={Uri.EscapeDataString(codeFilter)}", ct);
+
+        var warehouses = await _warehouseCatalog.GetAllAsync(ct);
+        var allowed = await _allowedWarehouses.GetCodesAsync(ct);
+
+        using var itemsDoc = JsonDocument.Parse(itemsJson);
+        var byCode = itemsDoc.RootElement.GetProperty("value")
+            .EnumerateArray()
+            .Select(e => MapItem(e, priceList, warehouses, allowed))
+            .ToDictionary(i => i.Code, StringComparer.OrdinalIgnoreCase);
+
+        // Keep the crossjoin's order (by name).
+        foreach (var code in codes)
+        {
+            if (byCode.TryGetValue(code, out var dto))
+                items.Add(dto);
+        }
+        return result;
     }
 
     private static ItemDto MapItem(

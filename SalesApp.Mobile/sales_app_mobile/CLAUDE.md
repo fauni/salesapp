@@ -105,6 +105,15 @@ request. Un `401` real → limpiar token y mandar a login.
 - Lista **global** (igual para todos los usuarios). `GET /api/items` solo devuelve
   en `warehouses[]` los almacenes permitidos; **lista vacía = ninguno**.
   Pantalla "Almacenes" en el drawer (`/warehouses`), visible solo para admins.
+- `GET /api/warehouses/allowed` (**cualquier usuario**) → 200 `[ { code, name } ]`
+  (permitidos y activos).
+- **Un almacén por pedido** (2026-11-19). Flujo: Cliente → Almacén
+  (`/new-order/warehouse`) → Catálogo → Resumen. `CartState.warehouse` lo guarda
+  y `CartWarehouseSet` lo reasigna a todas las líneas. El catálogo pide
+  `GET /api/items?warehouse=` (solo ítems con stock disponible ahí). La hoja de
+  línea solo lo muestra. Se puede cambiar desde el catálogo o el resumen, con
+  confirmación si hay líneas. `POST /api/orders` exige el mismo `warehouseCode`
+  en todas las líneas.
 
 ### Orders
 

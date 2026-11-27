@@ -23,6 +23,8 @@ class CartLine extends Equatable {
   /// would read the price in the document (customer) currency.
   final String? currency;
 
+  /// The order's warehouse (one per order, picked after the customer). Set by
+  /// the CartBloc from [CartState.warehouse], never chosen per line.
   final String? warehouseCode;
 
   /// SAP project this line is tagged with. Set from the order-wide project
@@ -53,6 +55,7 @@ class CartLine extends Equatable {
     bool keepProjectCode = false,
     String? branchCode,
     bool keepBranchCode = false,
+    String? warehouseCode,
   }) =>
       CartLine(
         itemCode: itemCode,
@@ -62,7 +65,7 @@ class CartLine extends Equatable {
         quantityInLiters: quantityInLiters,
         unitPrice: unitPrice,
         currency: currency,
-        warehouseCode: warehouseCode,
+        warehouseCode: warehouseCode ?? this.warehouseCode,
         projectCode: keepProjectCode ? this.projectCode : projectCode,
         branchCode: keepBranchCode ? this.branchCode : branchCode,
       );

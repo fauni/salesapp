@@ -10,6 +10,14 @@ public class WarehouseDto
     public bool Allowed { get; set; }
 }
 
+// GET /api/warehouses/allowed — what a rep may pick for an order (allowed AND
+// active in SAP). Any authenticated user.
+public class AllowedWarehouseDto
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+}
+
 public class UpdateAllowedWarehousesRequest
 {
     // The full list of allowed codes — replaces the current one. Empty = none.

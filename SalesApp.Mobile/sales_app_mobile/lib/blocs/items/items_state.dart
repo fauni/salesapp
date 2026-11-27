@@ -4,7 +4,10 @@ enum ItemsStatus { loading, success, failure }
 
 class ItemsState extends Equatable {
   final String query;
-  final bool inStockOnly;
+
+  /// The order's warehouse: the backend returns only items with available
+  /// stock in it. Null = unfiltered (legacy; the new-order flow always sets it).
+  final String? warehouseCode;
   final ItemsStatus status;
   final List<Item> items;
   final int page;
@@ -14,7 +17,7 @@ class ItemsState extends Equatable {
 
   const ItemsState({
     this.query = '',
-    this.inStockOnly = true,
+    this.warehouseCode,
     this.status = ItemsStatus.loading,
     this.items = const [],
     this.page = 1,
@@ -27,7 +30,7 @@ class ItemsState extends Equatable {
 
   ItemsState copyWith({
     String? query,
-    bool? inStockOnly,
+    String? warehouseCode,
     ItemsStatus? status,
     List<Item>? items,
     int? page,
@@ -37,7 +40,7 @@ class ItemsState extends Equatable {
   }) {
     return ItemsState(
       query: query ?? this.query,
-      inStockOnly: inStockOnly ?? this.inStockOnly,
+      warehouseCode: warehouseCode ?? this.warehouseCode,
       status: status ?? this.status,
       items: items ?? this.items,
       page: page ?? this.page,
@@ -48,6 +51,14 @@ class ItemsState extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [query, inStockOnly, status, items, page, totalCount, loadingMore, error];
+  List<Object?> get props => [
+        query,
+        warehouseCode,
+        status,
+        items,
+        page,
+        totalCount,
+        loadingMore,
+        error
+      ];
 }

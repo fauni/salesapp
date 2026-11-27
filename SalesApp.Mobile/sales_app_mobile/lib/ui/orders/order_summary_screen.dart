@@ -15,12 +15,15 @@ import '../../data/models/payment_terms.dart';
 import '../../data/models/pickup_by.dart';
 import '../../data/models/project.dart';
 import '../../data/models/sales_person.dart';
+import '../../data/models/warehouse.dart';
 import '../../data/network/api_error.dart';
 import '../../data/repositories/branch_repository.dart';
 import '../../data/repositories/customer_repository.dart';
 import '../../data/repositories/payment_terms_repository.dart';
 import '../../data/repositories/project_repository.dart';
 import '../../data/repositories/salesperson_repository.dart';
+import '../../data/repositories/warehouse_repository.dart';
+import '../items/widgets/warehouse_picker.dart';
 import '../theme/app_colors.dart';
 import 'widgets/branch_picker.dart';
 import 'widgets/payment_terms_picker.dart';
@@ -53,6 +56,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   PickupBy? _pickupBy;
   bool _pickupByMissing = false;
   bool _paymentTermsMissing = false;
+  bool _warehouseMissing = false;
   final _commentsController = TextEditingController();
 
   // Loading state for the customer detail fetch (salesperson/payment-terms
@@ -90,6 +94,42 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
     super.initState();
     _preloadFromSourceOrder();
     _loadCustomerDetail();
+    if (widget.sourceOrder != null) _resolveSourceWarehouse();
+  }
+
+  /// Duplicating: the source order's warehouse (kept by the CartBloc only if
+  /// all its lines shared one) has no name and may no longer be allowed.
+  /// Resolve it against the allowed list; if it's gone, clear it so the rep
+  /// must pick one before confirming.
+  Future<void> _resolveSourceWarehouse() async {
+    final cart = context.read<CartBloc>();
+    final code = cart.state.warehouse?.code;
+    if (code == null) return;
+    try {
+      final allowed = await context.read<WarehouseRepository>().listAllowed();
+      if (!mounted || cart.state.warehouse?.code != code) return;
+      final match = allowed.where((w) => w.code == code).firstOrNull;
+      cart.add(CartWarehouseSet(match));
+    } on ApiException {
+      // Non-critical: the backend re-validates the warehouse on submit.
+    }
+  }
+
+  /// One warehouse per order: changing it with lines in the cart moves them
+  /// all (after confirming).
+  Future<Warehouse?> _pickWarehouse() async {
+    final cart = context.read<CartBloc>();
+    final current = cart.state.warehouse;
+    final picked =
+        await showWarehousePicker(context, selectedCode: current?.code);
+    if (!mounted || picked == null) return null;
+    if (picked.code != current?.code && current != null && !cart.state.isEmpty) {
+      final ok = await confirmWarehouseChange(context, picked, cart.state.count);
+      if (!ok) return null;
+    }
+    cart.add(CartWarehouseSet(picked));
+    setState(() => _warehouseMissing = false);
+    return picked;
   }
 
   /// When duplicating, preload the header fields the CartBloc doesn't carry:
@@ -201,10 +241,14 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   }
 
   Future<void> _submit(CartState cart) async {
-    // Due date, payment terms and who picks up are required.
+    // Warehouse, due date, payment terms and who picks up are required.
     final pickupBy = _pickupBy;
-    if (_dueDate == null || _paymentTerms == null || pickupBy == null) {
+    if (cart.warehouse == null ||
+        _dueDate == null ||
+        _paymentTerms == null ||
+        pickupBy == null) {
       setState(() {
+        _warehouseMissing = cart.warehouse == null;
         _dueDateMissing = _dueDate == null;
         _paymentTermsMissing = _paymentTerms == null;
         _pickupByMissing = pickupBy == null;
@@ -285,9 +329,16 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   /// works. When duplicating, the summary is opened directly (no catalog
   /// underneath) — push the duplicate flow's own catalog route instead, which
   /// shares this same CartBloc via its ShellRoute.
-  void _goToCatalog() {
+  Future<void> _goToCatalog() async {
     final source = widget.sourceOrder;
     if (source != null) {
+      // The catalog lists items of the order's warehouse — pick it first if
+      // the duplicated order didn't leave a usable one.
+      if (context.read<CartBloc>().state.warehouse == null &&
+          await _pickWarehouse() == null) {
+        return;
+      }
+      if (!mounted) return;
       context.push('/orders/${source.id}/duplicate/catalog');
     } else {
       context.pop();
@@ -398,6 +449,32 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // One warehouse per order (picked before the catalog); changing
+              // it here moves every line.
+              InkWell(
+                onTap: _pickWarehouse,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Almacén',
+                    prefixIcon: const Icon(Icons.warehouse_outlined),
+                    suffixIcon: const Icon(Icons.chevron_right_rounded),
+                    errorText:
+                        _warehouseMissing ? 'Seleccioná un almacén' : null,
+                  ),
+                  child: Text(
+                    cart.warehouse != null
+                        ? (cart.warehouse!.hasName
+                            ? '${cart.warehouse!.name} (${cart.warehouse!.code})'
+                            : cart.warehouse!.code)
+                        : 'Seleccionar almacén',
+                    style: TextStyle(
+                        color: cart.warehouse != null
+                            ? AppColors.text1
+                            : AppColors.text3),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               // Locked when it comes from the customer (or the source order,
               // when duplicating); pickable only if neither assigned one.
               InkWell(
