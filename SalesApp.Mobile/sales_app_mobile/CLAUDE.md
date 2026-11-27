@@ -105,6 +105,18 @@ request. Un `401` real → limpiar token y mandar a login.
 - Lista **global** (igual para todos los usuarios). `GET /api/items` solo devuelve
   en `warehouses[]` los almacenes permitidos; **lista vacía = ninguno**.
   Pantalla "Almacenes" en el drawer (`/warehouses`), visible solo para admins.
+### Conexión SAP (solo Administrator)
+
+- `GET /api/sap-connection` → 200 `{ baseUrl, companyDb, username, hasPassword, updatedAt }`.
+- `POST /api/sap-connection/test` y `PUT /api/sap-connection`: el body es
+  `{ baseUrl, companyDb, username, password? }` (sin `password` se mantiene la
+  actual).
+  - Ambos hacen un login real a SAP con los valores nuevos (400 con el error de
+    SAP si falla). `PUT` además guarda y todos los usuarios pasan a usarla.
+  - Pantalla "Conexión SAP" en el drawer (`/sap-connection`), solo admins.
+
+### Almacenes para pedidos
+
 - `GET /api/warehouses/allowed` (**cualquier usuario**) → 200 `[ { code, name } ]`
   (permitidos y activos).
 - **Un almacén por pedido** (2026-11-19). Flujo: Cliente → Almacén

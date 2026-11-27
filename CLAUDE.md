@@ -104,6 +104,15 @@ it, or they become permanently undecryptable. Data Protection keys are
 persisted to the DB (`AppDbContext` implements `IDataProtectionKeyContext`),
 not the local filesystem — required for on-premise portability.
 
+**Editing the SAP connection at runtime (2026-11-19):** `GET/PUT
+/api/sap-connection` + `POST /api/sap-connection/test` (Administrator only,
+`SapConnectionController`; "Conexión SAP" screen in the app drawer) edit
+`BaseUrl`, `CompanyDb` and the technical account. Every test/save does a real
+SAP login against the NEW values (`SapSessionManager.TestConnectionAsync`);
+blank password = keep the current one. Saving calls `InvalidateConfig()` and,
+if the server/company changed, also clears `IWarehouseCatalog` and the
+`CatalogCache` table. This supersedes the temporary `ConfigController`.
+
 ## SapSessionManager (Infrastructure/SapServiceLayer/)
 
 Singleton. Holds one `B1SESSION` (+`ROUTEID` if present) cookie **per SAP
@@ -154,6 +163,12 @@ Not started yet:
 - Web admin panel (separate frontend, manages Users/Roles/UserSalesSeries)
 
 ## Hard-won gotchas (do not reintroduce these bugs)
+
+- **Production SQL Server database is below compatibility level 130.** EF Core
+  8 translates `list.Contains(x.Col)` to `OPENJSON(...) WITH (...)`, which
+  fails there with "Incorrect syntax near the keyword 'WITH'" (works on a
+  newer local DB). `Program.cs` calls `UseCompatibilityLevel(120)` (override:
+  `Database:CompatibilityLevel`) so EF emits `IN (...)` — don't remove it.
 
 - **`HttpClient.BaseAddress` must end with `/`, and `resourcePath` passed to
   `SapClient` must NOT start with `/`.** If either rule breaks, URI

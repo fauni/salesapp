@@ -67,6 +67,13 @@ class AppDrawer extends StatelessWidget {
                 ),
               if (auth.roles.contains('Administrator'))
                 _DrawerItem(
+                  icon: Icons.settings_ethernet_rounded,
+                  label: 'Conexión SAP',
+                  selected: location == '/sap-connection',
+                  onTap: () => _go(context, '/sap-connection'),
+                ),
+              if (auth.roles.contains('Administrator'))
+                _DrawerItem(
                   icon: Icons.warehouse_rounded,
                   label: 'Almacenes',
                   selected: location == '/warehouses',

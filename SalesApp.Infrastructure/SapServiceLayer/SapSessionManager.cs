@@ -129,11 +129,22 @@ public class SapSessionManager
     public async Task TestLoginAsync(string username, string password, CancellationToken ct = default)
     {
         await EnsureConfigLoadedAsync(ct);
-        var (cookie, _) = await LoginAsync(username, password, ct);
+        await TestConnectionAsync(_baseUrl, _companyDb, username, password, ct);
+    }
+
+    // Same test, but against an arbitrary BaseUrl/CompanyDb — used before an
+    // admin saves a NEW Service Layer connection, so a bad URL/company/user
+    // is rejected with SAP's error instead of breaking every user. Doesn't
+    // touch the loaded config or any live session.
+    public async Task TestConnectionAsync(
+        string baseUrl, string companyDb, string username, string password,
+        CancellationToken ct = default)
+    {
+        var (cookie, _) = await LoginAsync(baseUrl, companyDb, username, password, ct);
 
         try
         {
-            var client = CreateClient();
+            var client = CreateClient(baseUrl);
             using var request = new HttpRequestMessage(HttpMethod.Post, "Logout");
             request.Headers.Add("Cookie", cookie);
             using var _ = await client.SendAsync(request, ct);
@@ -206,8 +217,12 @@ public class SapSessionManager
         }
     }
 
+    // Most recent row wins if a key was duplicated (same rule as the admin
+    // "Conexión SAP" screen, SapConnectionController).
     private static string GetValue(List<Parameter> parameters, string key) =>
-        parameters.FirstOrDefault(p => p.Key == key)?.Value
+        parameters.Where(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.UpdatedAt).ThenByDescending(p => p.Id)
+            .FirstOrDefault()?.Value
             ?? throw new InvalidOperationException($"Missing required parameter: {key}");
 
     private string Decrypt(string value) =>
@@ -215,24 +230,25 @@ public class SapSessionManager
 
     private async Task RenewAsync(AccountSession session, CancellationToken ct)
     {
-        var (cookie, timeoutMinutes) = await LoginAsync(session.Username, session.Password, ct);
+        var (cookie, timeoutMinutes) =
+            await LoginAsync(_baseUrl, _companyDb, session.Username, session.Password, ct);
         session.Cookie = cookie;
         session.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(timeoutMinutes - 1); // 1-minute safety margin
     }
 
-    private HttpClient CreateClient()
+    private HttpClient CreateClient(string baseUrl)
     {
         var client = _httpClientFactory.CreateClient("SapServiceLayer");
-        client.BaseAddress = new Uri(_baseUrl.TrimEnd('/') + "/");
+        client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
         return client;
     }
 
     private async Task<(string Cookie, int TimeoutMinutes)> LoginAsync(
-        string username, string password, CancellationToken ct)
+        string baseUrl, string companyDb, string username, string password, CancellationToken ct)
     {
-        var client = CreateClient();
+        var client = CreateClient(baseUrl);
 
-        var payload = new SapLoginRequest { CompanyDB = _companyDb, UserName = username, Password = password };
+        var payload = new SapLoginRequest { CompanyDB = companyDb, UserName = username, Password = password };
 
         // SAP Service Layer's Apache front-end returns a 500 HTML page when the
         // Content-Type carries "charset=utf-8" (what PostAsJsonAsync sends), and

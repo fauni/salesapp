@@ -12,6 +12,7 @@ import 'blocs/order_detail/order_detail_bloc.dart';
 import 'blocs/orders/orders_bloc.dart';
 import 'blocs/submit_order/submit_order_bloc.dart';
 import 'blocs/sap_accounts/sap_account_form_bloc.dart';
+import 'blocs/sap_connection/sap_connection_bloc.dart';
 import 'blocs/sap_accounts/sap_accounts_bloc.dart';
 import 'blocs/users/user_form_bloc.dart';
 import 'blocs/users/users_bloc.dart';
@@ -26,6 +27,7 @@ import 'data/repositories/customer_repository.dart';
 import 'data/repositories/item_repository.dart';
 import 'data/repositories/order_repository.dart';
 import 'data/repositories/sap_account_repository.dart';
+import 'data/repositories/sap_connection_repository.dart';
 import 'data/repositories/user_repository.dart';
 import 'data/repositories/warehouse_repository.dart';
 import 'ui/customers/client_picker_screen.dart';
@@ -41,6 +43,7 @@ import 'ui/profile/profile_screen.dart';
 import 'ui/splash/splash_screen.dart';
 import 'ui/sap_accounts/sap_account_form_screen.dart';
 import 'ui/sap_accounts/sap_accounts_screen.dart';
+import 'ui/sap_connection/sap_connection_screen.dart';
 import 'ui/users/user_form_screen.dart';
 import 'ui/users/users_screen.dart';
 import 'ui/warehouses/warehouses_screen.dart';
@@ -332,6 +335,19 @@ GoRouter buildRouter(AuthBloc authBloc) {
             ),
           );
         },
+      ),
+      // Admin-only "Conexión SAP" — same gating as "Usuarios" (drawer item
+      // hidden, SapConnectionController is [Authorize(Roles = "Administrator")]).
+      GoRoute(
+        path: '/sap-connection',
+        pageBuilder: (context, _) => appPage(
+          BlocProvider(
+            create: (context) =>
+                SapConnectionBloc(context.read<SapConnectionRepository>())
+                  ..add(const SapConnectionStarted()),
+            child: const SapConnectionScreen(),
+          ),
+        ),
       ),
       // Admin-only "Almacenes" — same gating as "Usuarios" (drawer item hidden,
       // WarehousesController is [Authorize(Roles = "Administrator")]).

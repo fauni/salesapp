@@ -64,6 +64,12 @@ public class WarehouseCatalog : IWarehouseCatalog
 
     private bool IsFresh => DateTime.UtcNow - _loadedAtUtc < Ttl;
 
+    public void Invalidate()
+    {
+        _warehouses = new Dictionary<string, WarehouseInfo>(StringComparer.OrdinalIgnoreCase);
+        _loadedAtUtc = DateTime.MinValue;
+    }
+
     private async Task<IReadOnlyDictionary<string, WarehouseInfo>> LoadFromSapAsync(CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();

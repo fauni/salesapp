@@ -13,8 +13,16 @@ using System.Text;
 var builder = WebApplication.CreateBuilder(args);
 
 // --- Database ---
+// The client's production database runs below compatibility level 130, where
+// EF Core 8's default translation of `list.Contains(x.Col)` (OPENJSON ... WITH)
+// fails with "Incorrect syntax near the keyword 'WITH'". Telling EF the real
+// level makes it emit a plain IN (...) instead. Override per server with
+// "Database:CompatibilityLevel" (e.g. 160) if it's ever upgraded.
+var sqlCompatibilityLevel = builder.Configuration.GetValue("Database:CompatibilityLevel", 120);
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("Default")));
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("Default"),
+        sql => sql.UseCompatibilityLevel(sqlCompatibilityLevel)));
 
 // --- Data Protection (encrypts Parameters.Value; keys persisted in DB, not local disk) ---
 builder.Services.AddDataProtection()
@@ -71,6 +79,8 @@ builder.Services.AddControllers(options =>
 {
     // Maps SapException -> proper HTTP status for every controller.
     options.Filters.Add<SalesApp.Api.Filters.SapExceptionFilter>();
+    // Anything else -> JSON 500 (with the exception detail for admins only).
+    options.Filters.Add<SalesApp.Api.Filters.UnhandledExceptionFilter>();
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
