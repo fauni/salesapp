@@ -170,6 +170,14 @@ Not started yet:
   newer local DB). `Program.cs` calls `UseCompatibilityLevel(120)` (override:
   `Database:CompatibilityLevel`) so EF emits `IN (...)` — don't remove it.
 
+- **Line price with a line `Currency` goes in `GrossPrice`, not
+  `PriceAfterVAT`.** The client's documents use gross price mode. With a line
+  `Currency`, SAP silently ignores `PriceAfterVAT` and applies the price-list
+  price (field order doesn't matter); `GrossPrice` (RDR1.GPBefDisc, "Precio
+  bruto") is respected and converted at the day's rate. Verified on a real
+  draft 2026-11-27. Without a currency, `PriceAfterVAT` still works.
+  `LineTotal`/`DocTotal` come back in local currency (BS).
+
 - **`HttpClient.BaseAddress` must end with `/`, and `resourcePath` passed to
   `SapClient` must NOT start with `/`.** If either rule breaks, URI
   combination silently drops the last path segment of the base

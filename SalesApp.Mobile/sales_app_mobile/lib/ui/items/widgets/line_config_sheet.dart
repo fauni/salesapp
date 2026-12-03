@@ -57,21 +57,17 @@ Future<LineSheetResult?> showLineConfigSheet(
   );
 }
 
-/// SAP's local currency — what SAP records documents in for customers set to
-/// "##" (all currencies), which is most of the client's (verified on real
-/// orders).
-const _localCurrency = 'BS';
-
 /// Currency of the price field — shown next to it AND saved on the cart line
 /// (sent to SAP as the line `Currency`, so the price keeps the currency the rep
 /// saw). The price list's currency when the price comes from a list, else the
-/// customer's assigned currency, else [_localCurrency] for "##"/unset.
+/// customer's assigned currency, else [sapLocalCurrency] for "##"/unset
+/// (what SAP records documents in for "##" customers, most of the client's).
 String _priceCurrency(ItemPrice? listPrice, String? customerCurrency) {
   final fromList = listPrice?.currency?.trim() ?? '';
   if (fromList.isNotEmpty) return fromList;
   final fromCustomer = customerCurrency?.trim() ?? '';
   if (fromCustomer.isNotEmpty && fromCustomer != '##') return fromCustomer;
-  return _localCurrency;
+  return sapLocalCurrency;
 }
 
 class _LineConfigSheet extends StatefulWidget {

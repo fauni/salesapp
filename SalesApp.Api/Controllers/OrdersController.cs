@@ -530,13 +530,25 @@ public class OrdersController : ControllerBase
             // document works with gross prices — SAP overwrites it.)
             if (l.UnitPrice.HasValue)
             {
-                line["PriceAfterVAT"] = l.UnitPrice.Value;
                 // The price's own currency. Omitted, SAP takes the number in
                 // the document currency (the customer's) — e.g. a 10 USD list
                 // price saved as 10 Bs. With it, SAP converts at the day's
                 // exchange rate (which must exist in SAP for that currency).
+                // With a line Currency, SAP IGNORES PriceAfterVAT and applies
+                // the price-list price instead (tested 2026-11-27: 1,000 USD/L
+                // typed, list's 46.69 USD/L saved — field order made no
+                // difference). The client's documents use gross price mode, so
+                // the price goes in GrossPrice (RDR1.GPBefDisc, SAP's "Precio
+                // bruto" column), in the line's currency.
                 if (!string.IsNullOrWhiteSpace(l.Currency))
+                {
                     line["Currency"] = l.Currency.Trim();
+                    line["GrossPrice"] = l.UnitPrice.Value;
+                }
+                else
+                {
+                    line["PriceAfterVAT"] = l.UnitPrice.Value;
+                }
             }
             if (!string.IsNullOrWhiteSpace(l.WarehouseCode))
                 line["WarehouseCode"] = l.WarehouseCode;

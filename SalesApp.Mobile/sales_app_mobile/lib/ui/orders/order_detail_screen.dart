@@ -228,10 +228,11 @@ class _LineRow extends StatelessWidget {
             line.quantityInLiters! > 0
         ? line.unitPrice! * line.quantity / line.quantityInLiters!
         : null;
+    // Unit price in the line's own currency (e.g. USD)...
     final priceText = perLiter != null
-        ? ' × ${formatMoney(perLiter)}/L'
+        ? ' × ${formatMoneyIn(perLiter, line.currency)}/L'
         : line.unitPrice != null
-            ? ' × ${formatMoney(line.unitPrice!)}'
+            ? ' × ${formatMoneyIn(line.unitPrice!, line.currency)}'
             : '';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -260,8 +261,10 @@ class _LineRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
+          // ...but SAP's LineTotal is always in local currency ("Total (ML)"),
+          // converted at the document's exchange rate.
           Text(
-            formatMoney(line.lineTotal),
+            formatMoneyIn(line.lineTotal, sapLocalCurrency),
             style: GoogleFonts.plusJakartaSans(
               color: AppColors.text1,
               fontWeight: FontWeight.w700,
@@ -285,11 +288,14 @@ class _TotalsCard extends StatelessWidget {
     return SectionCard(
       child: Column(
         children: [
-          _row('Subtotal', formatMoney(subtotal), bold: false),
+          // SAP's LineTotal/DocTotal are in local currency.
+          _row('Subtotal', formatMoneyIn(subtotal, sapLocalCurrency),
+              bold: false),
           const SizedBox(height: 8),
           const Divider(height: 1, color: AppColors.lineSoft),
           const SizedBox(height: 8),
-          _row('Total', formatMoney(order.docTotal), bold: true),
+          _row('Total', formatMoneyIn(order.docTotal, sapLocalCurrency),
+              bold: true),
         ],
       ),
     );
