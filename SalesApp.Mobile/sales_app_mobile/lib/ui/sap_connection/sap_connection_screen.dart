@@ -66,6 +66,7 @@ class _SapConnectionFormState extends State<_SapConnectionForm> {
       TextEditingController(text: widget.initial.username);
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  late String _documentType = widget.initial.documentType;
 
   @override
   void dispose() {
@@ -85,6 +86,7 @@ class _SapConnectionFormState extends State<_SapConnectionForm> {
       companyDb: _companyDbController.text.trim(),
       username: _usernameController.text.trim(),
       password: password.isEmpty ? null : password,
+      documentType: _documentType,
     );
   }
 
@@ -97,13 +99,21 @@ class _SapConnectionFormState extends State<_SapConnectionForm> {
   Future<void> _save() async {
     final values = _values();
     if (values == null) return;
+    final current =
+        context.read<SapConnectionBloc>().state.connection ?? widget.initial;
+    final typeChanged = current.documentType != _documentType;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Guardar conexión SAP'),
-        content: const Text(
+        content: Text(
             'Se probará la conexión y, si funciona, TODOS los usuarios '
-            'pasarán a usarla de inmediato. ¿Continuar?'),
+            'pasarán a usarla de inmediato.'
+            '${typeChanged ? '\n\nDesde ahora el app creará y listará '
+                '${SapDocumentType.label(_documentType).toUpperCase()}. '
+                'Los documentos del otro tipo dejarán de verse en el app '
+                '(siguen en SAP).' : ''}'
+            '\n\n¿Continuar?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -254,6 +264,43 @@ class _SapConnectionFormState extends State<_SapConnectionForm> {
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SectionCard(
+              title: 'Documento de venta',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: _documentType,
+                    decoration: const InputDecoration(
+                      labelText: 'Documento que crea el app en SAP',
+                      prefixIcon: Icon(Icons.description_outlined),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: SapDocumentType.orders,
+                        child: Text('Orden de venta'),
+                      ),
+                      DropdownMenuItem(
+                        value: SapDocumentType.quotations,
+                        child: Text('Oferta de venta'),
+                      ),
+                    ],
+                    onChanged: state.isBusy
+                        ? null
+                        : (v) => setState(
+                            () => _documentType = v ?? _documentType),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Aplica a todos los usuarios. "Mis pedidos" muestra solo '
+                    'documentos de este tipo.',
+                    style:
+                        GoogleFonts.inter(color: AppColors.text2, fontSize: 12.5),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),

@@ -1,21 +1,25 @@
 part of 'sap_connection_bloc.dart';
 
-/// Values typed in the form. [password] null keeps the current one.
+/// Values typed in the form. [password] / [documentType] null keep the
+/// current ones.
 class SapConnectionValues extends Equatable {
   final String baseUrl;
   final String companyDb;
   final String username;
   final String? password;
+  final String? documentType;
 
   const SapConnectionValues({
     required this.baseUrl,
     required this.companyDb,
     required this.username,
     this.password,
+    this.documentType,
   });
 
   @override
-  List<Object?> get props => [baseUrl, companyDb, username, password];
+  List<Object?> get props =>
+      [baseUrl, companyDb, username, password, documentType];
 }
 
 sealed class SapConnectionEvent extends Equatable {

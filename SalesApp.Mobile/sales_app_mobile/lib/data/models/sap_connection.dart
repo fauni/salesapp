@@ -12,6 +12,13 @@ class SapConnection extends Equatable {
   final String companyDb;
   final String username;
   final bool hasPassword;
+
+  /// SAP document the app creates and lists — [SapDocumentType.orders]
+  /// ("Orders", Orden de venta) or [SapDocumentType.quotations] ("Quotations",
+  /// Oferta de venta). Global for every user.
+  @JsonKey(defaultValue: SapDocumentType.orders)
+  final String documentType;
+
   final DateTime? updatedAt;
 
   /// Set by the backend when the stored credentials can't be decrypted — the
@@ -23,6 +30,7 @@ class SapConnection extends Equatable {
     required this.companyDb,
     required this.username,
     required this.hasPassword,
+    this.documentType = SapDocumentType.orders,
     this.updatedAt,
     this.warning,
   });
@@ -32,6 +40,22 @@ class SapConnection extends Equatable {
   Map<String, dynamic> toJson() => _$SapConnectionToJson(this);
 
   @override
-  List<Object?> get props =>
-      [baseUrl, companyDb, username, hasPassword, updatedAt, warning];
+  List<Object?> get props => [
+        baseUrl,
+        companyDb,
+        username,
+        hasPassword,
+        documentType,
+        updatedAt,
+        warning,
+      ];
+}
+
+/// Values of the backend's `Sales:DocumentType` parameter.
+abstract final class SapDocumentType {
+  static const orders = 'Orders';
+  static const quotations = 'Quotations';
+
+  static String label(String type) =>
+      type == quotations ? 'Oferta de venta' : 'Orden de venta';
 }

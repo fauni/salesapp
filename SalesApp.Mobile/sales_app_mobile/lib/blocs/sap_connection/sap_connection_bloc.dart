@@ -74,6 +74,7 @@ class SapConnectionBloc extends Bloc<SapConnectionEvent, SapConnectionState> {
         companyDb: v.companyDb,
         username: v.username,
         password: v.password,
+        documentType: v.documentType,
       );
       emit(state.copyWith(
         actionStatus: SapConnectionActionStatus.saved,

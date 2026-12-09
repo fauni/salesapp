@@ -54,6 +54,12 @@ builder.Services.AddSingleton<IWarehouseCatalog, WarehouseCatalog>();
 // warehouses orders may use). Filters item stock + validates order lines.
 builder.Services.AddSingleton<IAllowedWarehouses, AllowedWarehouses>();
 
+// Singleton: which SAP document the app creates/lists (Orders or Quotations),
+// from Parameters "Sales:DocumentType". Global, edited on "Conexión SAP".
+builder.Services.AddSingleton<
+    SalesApp.Infrastructure.Settings.ISalesDocumentSettings,
+    SalesApp.Infrastructure.Settings.SalesDocumentSettings>();
+
 // --- App services ---
 builder.Services.AddScoped<TokenService>();
 

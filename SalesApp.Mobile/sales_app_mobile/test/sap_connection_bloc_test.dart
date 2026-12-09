@@ -15,6 +15,7 @@ const _current = SapConnection(
 class _FakeRepo extends SapConnectionRepository {
   final String? testError;
   String? savedPassword = 'not-called';
+  String? savedDocumentType = 'not-called';
   _FakeRepo({this.testError}) : super(dio: Dio());
 
   @override
@@ -36,13 +37,16 @@ class _FakeRepo extends SapConnectionRepository {
     required String companyDb,
     required String username,
     String? password,
+    String? documentType,
   }) async {
     savedPassword = password;
+    savedDocumentType = documentType;
     return SapConnection(
       baseUrl: baseUrl,
       companyDb: companyDb,
       username: username,
       hasPassword: true,
+      documentType: documentType ?? SapDocumentType.orders,
     );
   }
 }
@@ -81,6 +85,22 @@ void main() {
         .firstWhere((s) => s.actionStatus == SapConnectionActionStatus.saved);
     expect(repo.savedPassword, isNull);
     expect(bloc.state.connection?.companyDb, 'SBO_PROD');
+    await bloc.close();
+  });
+
+  test('save sends the chosen document type', () async {
+    final repo = _FakeRepo();
+    final bloc = SapConnectionBloc(repo)
+      ..add(const SapConnectionSaveRequested(SapConnectionValues(
+        baseUrl: 'https://other:50000/b1s/v1',
+        companyDb: 'SBO_PROD',
+        username: 'manager',
+        documentType: SapDocumentType.quotations,
+      )));
+    await bloc.stream
+        .firstWhere((s) => s.actionStatus == SapConnectionActionStatus.saved);
+    expect(repo.savedDocumentType, SapDocumentType.quotations);
+    expect(bloc.state.connection?.documentType, SapDocumentType.quotations);
     await bloc.close();
   });
 }

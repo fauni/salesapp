@@ -41,16 +41,19 @@ class SapConnectionRepository {
   }
 
   /// PUT /api/sap-connection — tests, then saves. [password] null keeps the
-  /// current one.
+  /// current one; so does [documentType] (see [SapDocumentType]).
   Future<SapConnection> update({
     required String baseUrl,
     required String companyDb,
     required String username,
     String? password,
+    String? documentType,
   }) async {
     try {
-      final resp = await _dio.put('/api/sap-connection',
-          data: _body(baseUrl, companyDb, username, password));
+      final resp = await _dio.put('/api/sap-connection', data: {
+        ..._body(baseUrl, companyDb, username, password),
+        'documentType': ?documentType,
+      });
       return SapConnection.fromJson(
           Map<String, dynamic>.from(resp.data as Map));
     } on DioException catch (e) {

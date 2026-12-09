@@ -12,6 +12,7 @@ SapConnection _$SapConnectionFromJson(Map<String, dynamic> json) =>
       companyDb: json['companyDb'] as String,
       username: json['username'] as String,
       hasPassword: json['hasPassword'] as bool,
+      documentType: json['documentType'] as String? ?? 'Orders',
       updatedAt: json['updatedAt'] == null
           ? null
           : DateTime.parse(json['updatedAt'] as String),
@@ -24,6 +25,7 @@ Map<String, dynamic> _$SapConnectionToJson(SapConnection instance) =>
       'companyDb': instance.companyDb,
       'username': instance.username,
       'hasPassword': instance.hasPassword,
+      'documentType': instance.documentType,
       'updatedAt': instance.updatedAt?.toIso8601String(),
       'warning': instance.warning,
     };

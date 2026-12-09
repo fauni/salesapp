@@ -9,6 +9,9 @@ public class SapConnectionDto
     public string CompanyDb { get; set; } = string.Empty;
     public string Username { get; set; } = string.Empty;    // technical account (decrypted)
     public bool HasPassword { get; set; }
+    // SAP document the app creates/lists: "Orders" (Orden de venta) or
+    // "Quotations" (Oferta de venta). Parameters "Sales:DocumentType".
+    public string DocumentType { get; set; } = "Orders";
     public DateTime? UpdatedAt { get; set; }
     // Set when the stored credentials can't be decrypted — re-enter them.
     public string? Warning { get; set; }
@@ -21,4 +24,6 @@ public class SapConnectionRequest
     public string Username { get; set; } = string.Empty;
     // Null/empty = keep the current password.
     public string? Password { get; set; }
+    // "Orders" | "Quotations". Null/empty = keep the current one.
+    public string? DocumentType { get; set; }
 }

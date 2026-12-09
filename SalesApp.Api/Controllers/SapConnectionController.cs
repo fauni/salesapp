@@ -8,6 +8,7 @@ using SalesApp.Core.Entities;
 using SalesApp.Infrastructure.Catalog;
 using SalesApp.Infrastructure.Persistence;
 using SalesApp.Infrastructure.SapServiceLayer;
+using SalesApp.Infrastructure.Settings;
 
 namespace SalesApp.Api.Controllers;
 
@@ -29,22 +30,29 @@ public class SapConnectionController : ControllerBase
     private const string CompanyDbKey = "Sap:ServiceLayer:CompanyDb";
     private const string UsernameKey = "Sap:ServiceLayer:Username";
     private const string PasswordKey = "Sap:ServiceLayer:Password";
+    // Not a connection value, but a global SAP setting the same admin manages
+    // here: which document the app creates (Orders / Quotations). Group
+    // "Sales", so SapSessionManager (which loads Group "Sap") ignores it.
+    private const string DocumentTypeKey = SalesDocumentSettings.ParameterKey;
 
     private readonly AppDbContext _db;
     private readonly IDataProtector _protector;
     private readonly SapSessionManager _sessionManager;
     private readonly IWarehouseCatalog _warehouseCatalog;
+    private readonly ISalesDocumentSettings _docSettings;
 
     public SapConnectionController(
         AppDbContext db,
         IDataProtectionProvider dataProtectionProvider,
         SapSessionManager sessionManager,
-        IWarehouseCatalog warehouseCatalog)
+        IWarehouseCatalog warehouseCatalog,
+        ISalesDocumentSettings docSettings)
     {
         _db = db;
         _protector = dataProtectionProvider.CreateProtector("SalesApp.SapCredentials");
         _sessionManager = sessionManager;
         _warehouseCatalog = warehouseCatalog;
+        _docSettings = docSettings;
     }
 
     // GET /api/sap-connection
@@ -99,8 +107,12 @@ public class SapConnectionController : ControllerBase
         Set(CompanyDbKey, values.CompanyDb);
         Set(UsernameKey, _protector.Protect(values.Username));
         Set(PasswordKey, _protector.Protect(values.Password));
+        Set(DocumentTypeKey, values.DocumentType);
         _db.Parameters.RemoveRange(_duplicates);
         await _db.SaveChangesAsync(ct);
+
+        // Next orders call creates/lists the (possibly new) document type.
+        _docSettings.Invalidate();
 
         // Every session (technical + SapAccounts) logs in again with the new
         // connection on its next call.
@@ -117,7 +129,8 @@ public class SapConnectionController : ControllerBase
 
     // --- helpers ---
 
-    private sealed record ConnectionValues(string BaseUrl, string CompanyDb, string Username, string Password);
+    private sealed record ConnectionValues(
+        string BaseUrl, string CompanyDb, string Username, string Password, string DocumentType);
 
     // Trims/validates the request; a blank password means "keep the current one".
     private (ConnectionValues? Values, string? Error) Normalize(
@@ -138,7 +151,22 @@ public class SapConnectionController : ControllerBase
             : request.Password;
         if (string.IsNullOrEmpty(password)) return (null, "SAP password is required.");
 
-        return (new ConnectionValues(baseUrl, companyDb, username, password), null);
+        // Blank = keep the current one (or the default if never set).
+        string documentType;
+        if (string.IsNullOrWhiteSpace(request.DocumentType))
+        {
+            documentType = CurrentDocumentType(p).Key;
+        }
+        else if (SalesDocumentType.FromKey(request.DocumentType) is { } type)
+        {
+            documentType = type.Key;
+        }
+        else
+        {
+            return (null, "DocumentType must be Orders or Quotations.");
+        }
+
+        return (new ConnectionValues(baseUrl, companyDb, username, password, documentType), null);
     }
 
     // SAP's own login error (e.g. code 206 = invalid credentials, or the
@@ -174,7 +202,7 @@ public class SapConnectionController : ControllerBase
     //  - A missing row is created (empty), as the seed would have.
     private async Task<Dictionary<string, Parameter>> LoadParamsAsync(CancellationToken ct)
     {
-        var keys = new[] { BaseUrlKey, CompanyDbKey, UsernameKey, PasswordKey };
+        var keys = new[] { BaseUrlKey, CompanyDbKey, UsernameKey, PasswordKey, DocumentTypeKey };
         var rows = await _db.Parameters.Where(x => keys.Contains(x.Key)).ToListAsync(ct);
         var map = new Dictionary<string, Parameter>(StringComparer.OrdinalIgnoreCase);
         _duplicates.Clear();
@@ -187,11 +215,17 @@ public class SapConnectionController : ControllerBase
 
         foreach (var key in keys.Where(k => !map.ContainsKey(k)))
         {
+            var isDocType = key == DocumentTypeKey;
             var param = new Parameter
             {
                 Key = key,
-                Value = string.Empty,
-                Group = "Sap",
+                // The document-type row doesn't exist in older databases:
+                // created on first save with the original behavior (Orders).
+                Value = isDocType ? SalesDocumentType.Default.Key : string.Empty,
+                Group = isDocType ? SalesDocumentSettings.ParameterGroup : "Sap",
+                Description = isDocType
+                    ? "SAP document the app creates: Orders (Orden de venta) or Quotations (Oferta de venta)"
+                    : null,
                 IsEncrypted = key is UsernameKey or PasswordKey,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -212,6 +246,9 @@ public class SapConnectionController : ControllerBase
 
     private string Decrypt(string value) => TryDecrypt(value) ?? string.Empty;
 
+    private static SalesDocumentType CurrentDocumentType(IReadOnlyDictionary<string, Parameter> p) =>
+        SalesDocumentType.FromKey(p[DocumentTypeKey].Value) ?? SalesDocumentType.Default;
+
     private SapConnectionDto ToDto(IReadOnlyDictionary<string, Parameter> p)
     {
         var username = TryDecrypt(p[UsernameKey].Value);
@@ -224,6 +261,7 @@ public class SapConnectionController : ControllerBase
             // An undecryptable password counts as "not set": the admin must
             // type it again.
             HasPassword = passwordOk && !string.IsNullOrEmpty(p[PasswordKey].Value),
+            DocumentType = CurrentDocumentType(p).Key,
             UpdatedAt = p.Values.Max(x => x.UpdatedAt),
             Warning = username == null || !passwordOk
                 ? "The stored SAP username/password could not be decrypted. Enter them again and save."

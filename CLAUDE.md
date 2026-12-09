@@ -113,6 +113,17 @@ blank password = keep the current one. Saving calls `InvalidateConfig()` and,
 if the server/company changed, also clears `IWarehouseCatalog` and the
 `CatalogCache` table. This supersedes the temporary `ConfigController`.
 
+**Sales document type (2026-12-02):** `Parameters` key `Sales:DocumentType`
+(Group `Sales`) = `Orders` (Orden de venta, default) or `Quotations` (Oferta
+de venta). GLOBAL for every user, edited on the same "Conexión SAP" screen
+(`documentType` in `SapConnectionDto`/`Request`; blank = keep). Read through
+`ISalesDocumentSettings` (Infrastructure/Settings, cached, invalidated on
+save). `OrdersController` takes from it the Service Layer entity
+(`Orders`/`Quotations`), the draft type filter (`DocObjectCode` 17/23) and
+the `DraftsService_SaveDraftToDocument` code (`oOrders`/`oQuotations`) —
+never hardcode `"Orders"` there again. Lists show only the configured type.
+SAP side per type: approval procedure, UDFs and numbering series.
+
 ## SapSessionManager (Infrastructure/SapServiceLayer/)
 
 Singleton. Holds one `B1SESSION` (+`ROUTEID` if present) cookie **per SAP

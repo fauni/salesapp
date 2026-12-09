@@ -6,6 +6,7 @@ using SalesApp.Api.DTOs;
 using SalesApp.Core.Exceptions;
 using SalesApp.Core.Interfaces;
 using SalesApp.Infrastructure.Catalog;
+using SalesApp.Infrastructure.Settings;
 
 namespace SalesApp.Api.Controllers;
 
@@ -34,18 +35,25 @@ public class OrdersController : ControllerBase
         "DocEntry,DocNum,CardCode,CardName,DocDate,DocDueDate,SalesPersonCode,Series,"
         + "Comments,DocTotal,PaymentGroupCode,U_SL_UsuarioApp,DocumentLines";
 
-    // SAP BoObjectTypes value for a Sales Order (used to filter Drafts).
-    private const string SalesOrderObjectCode = "17";
+    // Which SAP document "orders" are: Sales Orders ("Orders", drafts of type
+    // 17) or Sales Quotations ("Quotations", type 23). Global setting from
+    // Parameters "Sales:DocumentType" — every create/list/read below uses it,
+    // so the lists only show the configured type.
+    private readonly ISalesDocumentSettings _docSettings;
 
     public OrdersController(
         ISapServiceLayerClient sapClient,
         ICatalogResolverService catalogResolver,
-        IAllowedWarehouses allowedWarehouses)
+        IAllowedWarehouses allowedWarehouses,
+        ISalesDocumentSettings docSettings)
     {
         _sapClient = sapClient;
         _catalogResolver = catalogResolver;
         _allowedWarehouses = allowedWarehouses;
+        _docSettings = docSettings;
     }
+
+    private Task<SalesDocumentType> DocTypeAsync(CancellationToken ct) => _docSettings.GetAsync(ct);
 
     // POST /api/orders  (RF-06..RF-10)
     [HttpPost]
@@ -121,7 +129,7 @@ public class OrdersController : ControllerBase
     {
         var normalized = (status ?? OrderStatus.Approved).Trim().ToLowerInvariant();
         var isDraft = draft ?? normalized is OrderStatus.Pending or OrderStatus.Rejected;
-        var entity = isDraft ? "Drafts" : "Orders";
+        var entity = isDraft ? "Drafts" : (await DocTypeAsync(ct)).Entity;
         var displayStatus = normalized is OrderStatus.Pending or OrderStatus.Rejected
             ? normalized
             : OrderStatus.Approved;
@@ -142,6 +150,7 @@ public class OrdersController : ControllerBase
     [HttpPost("{id:int}/generate")]
     public async Task<ActionResult<OrderDto>> Generate(int id, CancellationToken ct)
     {
+        var docType = await DocTypeAsync(ct);
         OrderDto draft;
         string docObjectCode;
         var draftJson = await _sapClient.GetAsync(
@@ -151,8 +160,8 @@ public class OrdersController : ControllerBase
             draft = MapOrder(draftDoc.RootElement, OrderStatus.Approved, isDraft: true);
             // SaveDraftToDocument needs the draft's document type too, or SAP
             // fails with -5001 "Object type for draft is missing". Echo back
-            // exactly what SAP returned (e.g. "oOrders").
-            docObjectCode = Str(draftDoc.RootElement, "DocObjectCode") ?? "oOrders";
+            // exactly what SAP returned (e.g. "oOrders" / "oQuotations").
+            docObjectCode = Str(draftDoc.RootElement, "DocObjectCode") ?? docType.DocObjectCode;
         }
 
         // Same ownership rule as the lists: users act only on their own orders.
@@ -176,13 +185,13 @@ public class OrdersController : ControllerBase
         {
             try
             {
-                var orderJson = await _sapClient.GetAsync($"Orders({orderEntry})?$select={OrderSelect}", ct);
+                var orderJson = await _sapClient.GetAsync($"{docType.Entity}({orderEntry})?$select={OrderSelect}", ct);
                 using var orderDoc = JsonDocument.Parse(orderJson);
                 created = MapOrder(orderDoc.RootElement, OrderStatus.Approved);
             }
             catch (SapException) { /* fall through to the fallback below */ }
         }
-        created ??= await FindNewestAsync("Orders", draft.CustomerCode, draft.CreatedByAppUser,
+        created ??= await FindNewestAsync(docType.Entity, draft.CustomerCode, draft.CreatedByAppUser,
                         OrderStatus.Approved, isDraft: false, ct)
                     // Generated but not found (shouldn't happen): still a success;
                     // the app just refreshes the list.
@@ -196,7 +205,7 @@ public class OrdersController : ControllerBase
     {
         // Validate the order exists first. If it doesn't, SapExceptionFilter
         // turns SAP's 404 into a 404 for us before we reach the 501 below.
-        await _sapClient.GetAsync($"Orders({id})?$select=DocEntry", ct);
+        await _sapClient.GetAsync($"{(await DocTypeAsync(ct)).Entity}({id})?$select=DocEntry", ct);
 
         // SAP B1 Service Layer has NO native "render document as PDF" endpoint;
         // print layouts live in Crystal/EFM, not in OData. This needs a decision:
@@ -215,17 +224,19 @@ public class OrdersController : ControllerBase
     [HttpPost("{id:int}/close")]
     public async Task<ActionResult<OrderDto>> Close(int id, CancellationToken ct)
     {
+        var entity = (await DocTypeAsync(ct)).Entity;
+
         // Ownership check BEFORE closing — the close itself is irreversible.
-        var ownerJson = await _sapClient.GetAsync($"Orders({id})?$select=DocEntry,U_SL_UsuarioApp", ct);
+        var ownerJson = await _sapClient.GetAsync($"{entity}({id})?$select=DocEntry,U_SL_UsuarioApp", ct);
         using (var ownerDoc = JsonDocument.Parse(ownerJson))
         {
             if (!IsOwnedByCaller(MapOrder(ownerDoc.RootElement, OrderStatus.Approved)))
                 return OrderNotFound();
         }
 
-        await _sapClient.PostAsync($"Orders({id})/Close", new { }, ct);
+        await _sapClient.PostAsync($"{entity}({id})/Close", new { }, ct);
 
-        var json = await _sapClient.GetAsync($"Orders({id})?$select={OrderSelect}", ct);
+        var json = await _sapClient.GetAsync($"{entity}({id})?$select={OrderSelect}", ct);
         using var doc = JsonDocument.Parse(json);
         var dto = MapOrder(doc.RootElement, OrderStatus.Approved);
         await ResolveNamesAsync(dto, ct);
@@ -236,7 +247,8 @@ public class OrdersController : ControllerBase
     [HttpPost("{id:int}/duplicate")]
     public async Task<ActionResult<OrderDto>> Duplicate(int id, CancellationToken ct)
     {
-        var srcJson = await _sapClient.GetAsync($"Orders({id})?$select={OrderSelect}", ct);
+        var srcJson = await _sapClient.GetAsync(
+            $"{(await DocTypeAsync(ct)).Entity}({id})?$select={OrderSelect}", ct);
         OrderDto source;
         using (var srcDoc = JsonDocument.Parse(srcJson))
             source = MapOrder(srcDoc.RootElement, OrderStatus.Approved);
@@ -324,7 +336,8 @@ public class OrdersController : ControllerBase
     {
         try
         {
-            var json = await _sapClient.PostAsync("Orders", BuildOrderBody(request), ct);
+            var entity = (await DocTypeAsync(ct)).Entity;
+            var json = await _sapClient.PostAsync(entity, BuildOrderBody(request), ct);
             using var doc = JsonDocument.Parse(json);
             return MapOrder(doc.RootElement, OrderStatus.Approved);
         }
@@ -367,7 +380,7 @@ public class OrdersController : ControllerBase
     {
         var filters = new List<string> { $"CardCode eq '{customerCode.Replace("'", "''")}'" };
         if (isDraft)
-            filters.Add($"DocObjectCode eq '{SalesOrderObjectCode}'");
+            filters.Add($"DocObjectCode eq '{(await DocTypeAsync(ct)).DraftObjectCode}'");
         if (!string.IsNullOrWhiteSpace(appUsername))
             filters.Add($"U_SL_UsuarioApp eq '{appUsername.Replace("'", "''")}'");
 
@@ -458,7 +471,7 @@ public class OrdersController : ControllerBase
 
         var filters = new List<string>
         {
-            $"DocObjectCode eq '{SalesOrderObjectCode}'",
+            $"DocObjectCode eq '{(await DocTypeAsync(ct)).DraftObjectCode}'",
             // Belt and braces with IsDraft above: a generated draft is closed.
             "DocumentStatus eq 'bost_Open'",
             "(" + string.Join(" or ", entries.Select(e => $"DocEntry eq {e}")) + ")"
@@ -478,7 +491,8 @@ public class OrdersController : ControllerBase
 
     private async Task<List<OrderDto>> ListOrdersAsync(CancellationToken ct)
     {
-        var query = $"Orders?$select={OrderSelect}&$orderby=DocDate desc&$top=50";
+        var entity = (await DocTypeAsync(ct)).Entity;
+        var query = $"{entity}?$select={OrderSelect}&$orderby=DocDate desc&$top=50";
         var ownerFilter = BuildAppUserFilter();
         if (ownerFilter != null)
             query += $"&$filter={Uri.EscapeDataString(ownerFilter)}";
