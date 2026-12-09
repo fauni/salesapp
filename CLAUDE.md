@@ -189,6 +189,15 @@ Not started yet:
   draft 2026-11-27. Without a currency, `PriceAfterVAT` still works.
   `LineTotal`/`DocTotal` come back in local currency (BS).
 
+- **Line currency alone does NOT make a USD document (2026-12-08).** Without
+  header `DocCurrency`, SAP creates the document in local currency and
+  converts each USD line, so totals land in Bs. `OrdersController` sends
+  `DocCurrency` = the lines' currency when all priced lines share one AND
+  the customer's BP currency is `##` or that same one (mixed → omitted =
+  local). Duplicate keeps the source's `DocCurrency`. On read, `OrderDto`
+  carries `DocCurrency` and `DocTotal`/`LineTotal` are in it (SAP's
+  `DocTotalFc`/`RowTotalFC` when non-zero, else the local fields).
+
 - **`HttpClient.BaseAddress` must end with `/`, and `resourcePath` passed to
   `SapClient` must NOT start with `/`.** If either rule breaks, URI
   combination silently drops the last path segment of the base

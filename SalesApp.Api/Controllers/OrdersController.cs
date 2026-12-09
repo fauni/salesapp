@@ -31,9 +31,12 @@ public class OrdersController : ControllerBase
     // valid document-header field in this SAP version, so it's not selected.)
     // U_SL_UsuarioApp is our own UDF (set on create, see BuildOrderBody) holding
     // the SalesApp username that created the order — used to scope "my orders".
+    // DocCurrency/DocTotalFc: a document in a foreign currency (e.g. USD)
+    // keeps its totals in DocTotalFc (and RowTotalFC per line); DocTotal and
+    // LineTotal are always local currency (Bs). See MapOrder.
     private const string OrderSelect =
         "DocEntry,DocNum,CardCode,CardName,DocDate,DocDueDate,SalesPersonCode,Series,"
-        + "Comments,DocTotal,PaymentGroupCode,U_SL_UsuarioApp,DocumentLines";
+        + "Comments,DocTotal,DocTotalFc,DocCurrency,PaymentGroupCode,U_SL_UsuarioApp,DocumentLines";
 
     // Which SAP document "orders" are: Sales Orders ("Orders", drafts of type
     // 17) or Sales Quotations ("Quotations", type 23). Global setting from
@@ -282,7 +285,9 @@ public class OrdersController : ControllerBase
         var warehouseError = await ValidateWarehousesAsync(clone.Lines, ct);
         if (warehouseError != null) return BadRequest(new { message = warehouseError });
 
-        var created = await CreateInSapAsync(clone, ct);
+        // Prices aren't copied, so the lines carry no currency: keep the
+        // source document's currency instead (still checked against the BP).
+        var created = await CreateInSapAsync(clone, ct, source.DocCurrency);
         return CreatedResult(created);
     }
 
@@ -332,12 +337,14 @@ public class OrdersController : ControllerBase
     // Approval case: -2028 means "created as a Draft, pending authorization" —
     // a SUCCESS for us, never an error, or the rep would resubmit and create a
     // duplicate draft. We then look up that draft to return its numbers.
-    private async Task<OrderDto> CreateInSapAsync(CreateOrderRequest request, CancellationToken ct)
+    private async Task<OrderDto> CreateInSapAsync(
+        CreateOrderRequest request, CancellationToken ct, string? docCurrencyOverride = null)
     {
         try
         {
             var entity = (await DocTypeAsync(ct)).Entity;
-            var json = await _sapClient.PostAsync(entity, BuildOrderBody(request), ct);
+            var docCurrency = await ResolveDocCurrencyAsync(request, docCurrencyOverride, ct);
+            var json = await _sapClient.PostAsync(entity, BuildOrderBody(request, docCurrency), ct);
             using var doc = JsonDocument.Parse(json);
             return MapOrder(doc.RootElement, OrderStatus.Approved);
         }
@@ -517,9 +524,45 @@ public class OrdersController : ControllerBase
             : CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
+    // Document (header) currency. Without DocCurrency SAP creates the document
+    // in LOCAL currency (Bs) even when every line price is in USD — it just
+    // converts each line, and the totals end up in Bs. So when all priced
+    // lines share ONE currency, the document uses it too. Mixed currencies ->
+    // null (SAP default, local currency, as before). Only sent when the
+    // customer accepts it: BP currency "##" (all currencies) or that same
+    // currency — otherwise SAP would reject the whole document.
+    private async Task<string?> ResolveDocCurrencyAsync(
+        CreateOrderRequest request, string? docCurrencyOverride, CancellationToken ct)
+    {
+        string? currency;
+        if (!string.IsNullOrWhiteSpace(docCurrencyOverride))
+        {
+            currency = docCurrencyOverride.Trim();
+        }
+        else
+        {
+            var lineCurrencies = request.Lines
+                .Where(l => !string.IsNullOrWhiteSpace(l.Currency))
+                .Select(l => l.Currency!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (lineCurrencies.Count != 1) return null;
+            currency = lineCurrencies[0];
+        }
+
+        var key = Uri.EscapeDataString(request.CustomerCode.Replace("'", "''"));
+        var json = await _sapClient.GetAsync($"BusinessPartners('{key}')?$select=CardCode,Currency", ct);
+        using var doc = JsonDocument.Parse(json);
+        var bpCurrency = Str(doc.RootElement, "Currency")?.Trim();
+
+        return bpCurrency == "##" || string.Equals(bpCurrency, currency, StringComparison.OrdinalIgnoreCase)
+            ? currency
+            : null;
+    }
+
     // Builds the SAP order payload, omitting null/empty fields so we never
     // overwrite SAP defaults with nulls.
-    private Dictionary<string, object> BuildOrderBody(CreateOrderRequest request)
+    private Dictionary<string, object> BuildOrderBody(CreateOrderRequest request, string? docCurrency)
     {
         var salesPersonCode = request.SalesPersonCode ?? CurrentSalesPersonCode();
 
@@ -579,6 +622,8 @@ public class OrdersController : ControllerBase
             ["CardCode"] = request.CustomerCode,
             ["DocumentLines"] = lines
         };
+        // See ResolveDocCurrencyAsync. SAP takes the day's exchange rate.
+        if (!string.IsNullOrWhiteSpace(docCurrency)) body["DocCurrency"] = docCurrency;
         if (salesPersonCode.HasValue) body["SalesPersonCode"] = salesPersonCode.Value;
         if (request.Series.HasValue) body["Series"] = request.Series.Value;
         if (request.DueDate.HasValue) body["DocDueDate"] = request.DueDate.Value.ToString("yyyy-MM-dd");
@@ -660,7 +705,10 @@ public class OrdersController : ControllerBase
             SalesPersonCode = Int(e, "SalesPersonCode"),
             Series = Int(e, "Series"),
             Comments = Str(e, "Comments"),
-            DocTotal = Dec(e, "DocTotal") ?? 0m,
+            // Totals in the DOCUMENT currency: a foreign-currency document
+            // (DocTotalFc != 0) reports its FC total; local ones DocTotal.
+            DocCurrency = Str(e, "DocCurrency"),
+            DocTotal = Dec(e, "DocTotalFc") is decimal fc && fc != 0m ? fc : Dec(e, "DocTotal") ?? 0m,
             PaymentTermsGroupCode = Int(e, "PaymentGroupCode"),
             CreatedByAppUser = Str(e, "U_SL_UsuarioApp"),
             Status = status,
@@ -687,7 +735,11 @@ public class OrdersController : ControllerBase
                     // SAP's PriceAfterVAT — falling back to the net UnitPrice.
                     UnitPrice = Dec(l, "PriceAfterVAT") ?? Dec(l, "UnitPrice"),
                     Currency = Str(l, "Currency"),
-                    LineTotal = Dec(l, "LineTotal") ?? 0m,
+                    // Same rule per line: RowTotalFC for a foreign-currency
+                    // document, LineTotal (local) otherwise.
+                    LineTotal = Dec(l, "RowTotalFC") is decimal rowFc && rowFc != 0m
+                        ? rowFc
+                        : Dec(l, "LineTotal") ?? 0m,
                     WarehouseCode = Str(l, "WarehouseCode"),
                     ProjectCode = Str(l, "ProjectCode"),
                     BranchCode = Str(l, "CostingCode2"),

@@ -1,5 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../core/format.dart';
+
 part 'order.g.dart';
 
 /// Mirrors the backend `OrderDto`. `status` is display-only
@@ -33,6 +35,9 @@ class Order {
   @JsonKey(defaultValue: false)
   final bool isDraft;
 
+  /// SAP `DocCurrency` ("USD", or local "BS"). [docTotal] and every line's
+  /// [OrderLine.lineTotal] are in this currency; null = local currency.
+  final String? docCurrency;
   final double docTotal;
   final List<OrderLine> lines;
 
@@ -54,11 +59,18 @@ class Order {
     required this.status,
     this.isClosed = false,
     this.isDraft = false,
+    this.docCurrency,
     required this.docTotal,
     this.lines = const [],
   });
 
   int get itemCount => lines.length;
+
+  /// Currency of [docTotal] / line totals, defaulting to the local one.
+  String get totalsCurrency {
+    final code = docCurrency?.trim() ?? '';
+    return code.isEmpty ? sapLocalCurrency : code;
+  }
 
   /// Authorized in SAP, still a draft: the rep can generate the real order.
   bool get canGenerate => isDraft && status == 'approved';

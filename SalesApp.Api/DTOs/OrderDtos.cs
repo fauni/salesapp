@@ -101,6 +101,9 @@ public class OrderDto
     // approved orders — Status itself doesn't change on close.
     public bool IsClosed { get; set; }
 
+    // SAP DocCurrency (e.g. "USD", or the local "BS"). DocTotal and every
+    // line's LineTotal are in THIS currency.
+    public string? DocCurrency { get; set; }
     public decimal DocTotal { get; set; }
     public List<OrderLineDto> Lines { get; set; } = new();
 }

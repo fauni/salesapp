@@ -157,7 +157,7 @@ borrador se pide con `?status=…&draft=true` (`Order.detailPath`).
 
 `OrderDto`:
 `{ id, docNum, customerCode, customerName, docDate, dueDate, salesPersonCode,
-   series, comments, status, isDraft, docTotal,
+   series, comments, status, isDraft, docCurrency, docTotal (in docCurrency, as are line totals),
    lines: [ { lineNum, itemCode, description, quantity, salesUnitOfMeasure,
               unitPrice, currency, lineTotal, warehouseCode } ] }`
 

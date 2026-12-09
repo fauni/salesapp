@@ -85,7 +85,7 @@ class OrderCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  _meta('TOTAL', formatMoney(order.docTotal)),
+                  _meta('TOTAL', formatMoneyIn(order.docTotal, order.totalsCurrency)),
                   _meta('FECHA', formatDate(order.docDate)),
                   _meta('ÍTEMS', '${order.itemCount}'),
                 ],

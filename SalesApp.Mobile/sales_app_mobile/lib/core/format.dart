@@ -8,8 +8,8 @@ final DateFormat _date = DateFormat('dd/MM/yyyy');
 /// consistently.
 String formatMoney(num value) => _money.format(value);
 
-/// SAP's local currency. Order LineTotal/DocTotal come back in it ("Total
-/// (ML)" in SAP), whatever currency the line price was entered in.
+/// SAP's local currency. Order totals come back in the document currency
+/// (`Order.docCurrency`, e.g. USD); this is the fallback when it's unknown.
 const sapLocalCurrency = 'BS';
 
 /// Display label for a SAP currency code ("BS" -> "Bs.", others as-is).

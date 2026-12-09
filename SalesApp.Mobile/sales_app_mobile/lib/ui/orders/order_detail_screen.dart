@@ -133,7 +133,7 @@ class _Content extends StatelessWidget {
                     for (var i = 0; i < order.lines.length; i++) ...[
                       if (i > 0)
                         const Divider(height: 1, color: AppColors.lineSoft),
-                      _LineRow(order.lines[i]),
+                      _LineRow(order.lines[i], order.totalsCurrency),
                     ],
                   ],
                 ),
@@ -213,7 +213,10 @@ class _InfoRow extends StatelessWidget {
 
 class _LineRow extends StatelessWidget {
   final OrderLine line;
-  const _LineRow(this.line);
+
+  /// Document currency — the one [OrderLine.lineTotal] is in.
+  final String currency;
+  const _LineRow(this.line, this.currency);
 
   @override
   Widget build(BuildContext context) {
@@ -261,10 +264,10 @@ class _LineRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          // ...but SAP's LineTotal is always in local currency ("Total (ML)"),
-          // converted at the document's exchange rate.
+          // ...and the line total in the DOCUMENT currency (the backend
+          // picks SAP's RowTotalFC for a USD document, LineTotal otherwise).
           Text(
-            formatMoneyIn(line.lineTotal, sapLocalCurrency),
+            formatMoneyIn(line.lineTotal, currency),
             style: GoogleFonts.plusJakartaSans(
               color: AppColors.text1,
               fontWeight: FontWeight.w700,
@@ -288,13 +291,13 @@ class _TotalsCard extends StatelessWidget {
     return SectionCard(
       child: Column(
         children: [
-          // SAP's LineTotal/DocTotal are in local currency.
-          _row('Subtotal', formatMoneyIn(subtotal, sapLocalCurrency),
+          // Totals are in the document currency (USD or Bs).
+          _row('Subtotal', formatMoneyIn(subtotal, order.totalsCurrency),
               bold: false),
           const SizedBox(height: 8),
           const Divider(height: 1, color: AppColors.lineSoft),
           const SizedBox(height: 8),
-          _row('Total', formatMoneyIn(order.docTotal, sapLocalCurrency),
+          _row('Total', formatMoneyIn(order.docTotal, order.totalsCurrency),
               bold: true),
         ],
       ),

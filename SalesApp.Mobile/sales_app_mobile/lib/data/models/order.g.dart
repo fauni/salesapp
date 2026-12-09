@@ -28,6 +28,7 @@ Order _$OrderFromJson(Map<String, dynamic> json) => Order(
   status: json['status'] as String,
   isClosed: json['isClosed'] as bool? ?? false,
   isDraft: json['isDraft'] as bool? ?? false,
+  docCurrency: json['docCurrency'] as String?,
   docTotal: (json['docTotal'] as num).toDouble(),
   lines:
       (json['lines'] as List<dynamic>?)
@@ -54,6 +55,7 @@ Map<String, dynamic> _$OrderToJson(Order instance) => <String, dynamic>{
   'status': instance.status,
   'isClosed': instance.isClosed,
   'isDraft': instance.isDraft,
+  'docCurrency': instance.docCurrency,
   'docTotal': instance.docTotal,
   'lines': instance.lines,
 };
