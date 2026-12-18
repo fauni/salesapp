@@ -15,15 +15,20 @@ class ItemRepository {
   /// [warehouseCode] = the order's warehouse: the backend then returns only
   /// items with available stock in it. `priceList` is intentionally NOT sent
   /// (decision 2026-08-09). `pageSize` is capped at 20 by the backend.
+  ///
+  /// The query is sent upper-cased: SAP's item search is case-sensitive and
+  /// the catalog's names/codes are stored in upper case, so "tomate" would
+  /// otherwise miss "TOMATE".
   Future<ItemsPage> search({
     String query = '',
     String? warehouseCode,
     int page = 1,
     int pageSize = 20,
   }) async {
+    final search = query.trim().toUpperCase();
     try {
       final resp = await _dio.get('/api/items', queryParameters: {
-        if (query.isNotEmpty) 'search': query,
+        if (search.isNotEmpty) 'search': search,
         if (warehouseCode != null && warehouseCode.isNotEmpty)
           'warehouse': warehouseCode,
         'page': page,
